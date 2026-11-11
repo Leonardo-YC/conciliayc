@@ -78,6 +78,28 @@ class ServicioConciliacionTest {
         );
     }
 
+    @Test
+    void debeExponerVersionCanonicaSinAccederARepositorios() {
+
+        String version = servicio.versionReglas();
+
+        assertEquals(
+                "C01-RN-1.0",
+                version
+        );
+
+        assertEquals(
+                MapeadorPersistencia.versionReglas(),
+                version
+        );
+
+        verifyNoInteractions(
+                conciliacionRepository,
+                registroRepository,
+                resultadoRepository
+        );
+    }
+
     @SuppressWarnings("unchecked")
     private void simularIdentidadesOracle(
             AtomicReference<ConciliacionEntity> conciliacionCapturada,

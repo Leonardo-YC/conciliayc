@@ -2,6 +2,7 @@ package com.conciliayc.domain.csv;
 
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
@@ -62,9 +63,28 @@ class DecodificadorCsvUtf8Test {
                 (byte) 0x28
         };
 
-        assertThrows(
+        IllegalArgumentException error = assertThrows(
                 IllegalArgumentException.class,
                 () -> DecodificadorCsvUtf8.decodificar(contenido)
+        );
+
+        ExcepcionGlobalCsv errorCsv = assertInstanceOf(
+                ExcepcionGlobalCsv.class, error
+        );
+
+        assertEquals(
+                ExcepcionGlobalCsv.Motivo.UTF8_INVALIDO,
+                errorCsv.motivo()
+        );
+
+        assertEquals(
+                "El archivo CSV no contiene UTF-8 valido",
+                errorCsv.getMessage()
+        );
+
+        assertInstanceOf(
+                CharacterCodingException.class,
+                errorCsv.getCause()
         );
     }
 
@@ -73,9 +93,23 @@ class DecodificadorCsvUtf8Test {
         byte[] contenido = "cabecera\0fila"
                 .getBytes(StandardCharsets.UTF_8);
 
-        assertThrows(
+        IllegalArgumentException error = assertThrows(
                 IllegalArgumentException.class,
                 () -> DecodificadorCsvUtf8.decodificar(contenido)
+        );
+
+        ExcepcionGlobalCsv errorCsv = assertInstanceOf(
+                ExcepcionGlobalCsv.class, error
+        );
+
+        assertEquals(
+                ExcepcionGlobalCsv.Motivo.CARACTER_NUL,
+                errorCsv.motivo()
+        );
+
+        assertEquals(
+                "El archivo CSV contiene un caracter NUL",
+                errorCsv.getMessage()
         );
     }
 
@@ -83,9 +117,23 @@ class DecodificadorCsvUtf8Test {
     void debeRechazarMasDeUnMiB() {
         byte[] contenido = new byte[1_048_577];
 
-        assertThrows(
+        IllegalArgumentException error = assertThrows(
                 IllegalArgumentException.class,
                 () -> DecodificadorCsvUtf8.decodificar(contenido)
+        );
+
+        ExcepcionGlobalCsv errorCsv = assertInstanceOf(
+                ExcepcionGlobalCsv.class, error
+        );
+
+        assertEquals(
+                ExcepcionGlobalCsv.Motivo.TAMANIO_EXCEDIDO,
+                errorCsv.motivo()
+        );
+
+        assertEquals(
+                "El archivo CSV supera 1 MiB",
+                errorCsv.getMessage()
         );
     }
 
@@ -102,14 +150,32 @@ class DecodificadorCsvUtf8Test {
 
     @Test
     void debeRechazarEntradaNulaOVacia() {
-        assertThrows(
+        IllegalArgumentException errorNulo = assertThrows(
                 IllegalArgumentException.class,
                 () -> DecodificadorCsvUtf8.decodificar(null)
         );
 
-        assertThrows(
+        assertFalse(
+                errorNulo instanceof ExcepcionGlobalCsv
+        );
+
+        IllegalArgumentException errorVacio = assertThrows(
                 IllegalArgumentException.class,
                 () -> DecodificadorCsvUtf8.decodificar(new byte[0])
+        );
+
+        ExcepcionGlobalCsv vacio = assertInstanceOf(
+                ExcepcionGlobalCsv.class, errorVacio
+        );
+
+        assertEquals(
+                ExcepcionGlobalCsv.Motivo.ARCHIVO_VACIO,
+                vacio.motivo()
+        );
+
+        assertEquals(
+                "El archivo CSV no puede estar vacio",
+                vacio.getMessage()
         );
 
         byte[] soloBom = {
@@ -118,9 +184,23 @@ class DecodificadorCsvUtf8Test {
                 (byte) 0xBF
         };
 
-        assertThrows(
+        IllegalArgumentException errorSoloBom = assertThrows(
                 IllegalArgumentException.class,
                 () -> DecodificadorCsvUtf8.decodificar(soloBom)
+        );
+
+        ExcepcionGlobalCsv textoVacio = assertInstanceOf(
+                ExcepcionGlobalCsv.class, errorSoloBom
+        );
+
+        assertEquals(
+                ExcepcionGlobalCsv.Motivo.TEXTO_VACIO,
+                textoVacio.motivo()
+        );
+
+        assertEquals(
+                "El archivo CSV no contiene texto",
+                textoVacio.getMessage()
         );
     }
 }

@@ -21,9 +21,15 @@ public final class LectorEstructuralCsv {
 
     public static List<LineaCsv> leer(String textoDecodificado) {
 
-        if (textoDecodificado == null
-                || textoDecodificado.isEmpty()) {
+        if (textoDecodificado == null) {
             throw new IllegalArgumentException(
+                    "El CSV no contiene encabezado"
+            );
+        }
+
+        if (textoDecodificado.isEmpty()) {
+            throw new ExcepcionGlobalCsv(
+                    ExcepcionGlobalCsv.Motivo.ENCABEZADO_INVALIDO,
                     "El CSV no contiene encabezado"
             );
         }
@@ -40,7 +46,8 @@ public final class LectorEstructuralCsv {
             if (caracter == '\r') {
                 if (i + 1 >= textoDecodificado.length()
                         || textoDecodificado.charAt(i + 1) != '\n') {
-                    throw new IllegalArgumentException(
+                    throw new ExcepcionGlobalCsv(
+                            ExcepcionGlobalCsv.Motivo.SALTO_LINEA_INVALIDO,
                             "Salto de linea no admitido"
                     );
                 }
@@ -77,7 +84,8 @@ public final class LectorEstructuralCsv {
 
 
         if (datos.isEmpty()) {
-            throw new IllegalArgumentException(
+            throw new ExcepcionGlobalCsv(
+                    ExcepcionGlobalCsv.Motivo.SIN_FILAS_DATOS,
                     "El CSV debe contener al menos una fila de datos"
             );
         }
@@ -93,7 +101,8 @@ public final class LectorEstructuralCsv {
     ) {
         if (numeroLinea == 1) {
             if (!ENCABEZADO.equals(texto)) {
-                throw new IllegalArgumentException(
+                throw new ExcepcionGlobalCsv(
+                        ExcepcionGlobalCsv.Motivo.ENCABEZADO_INVALIDO,
                         "Encabezado CSV incorrecto"
                 );
             }
@@ -102,7 +111,8 @@ public final class LectorEstructuralCsv {
         }
 
         if (datos.size() >= MAX_FILAS_DATOS) {
-            throw new IllegalArgumentException(
+            throw new ExcepcionGlobalCsv(
+                    ExcepcionGlobalCsv.Motivo.EXCESO_FILAS,
                     "El CSV supera el maximo de 1000 filas de datos"
             );
         }

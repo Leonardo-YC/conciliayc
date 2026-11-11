@@ -51,6 +51,10 @@ public class ServicioConciliacion {
         );
     }
 
+    public String versionReglas() {
+        return MapeadorPersistencia.versionReglas();
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public ResumenConciliacionPersistida ejecutar(
             String nombreA,

@@ -49,7 +49,8 @@ public final class EntradaCsv {
     private static String sanearNombre(String nombreOriginal) {
 
         if (nombreOriginal == null) {
-            throw new IllegalArgumentException(
+            throw new ExcepcionGlobalCsv(
+                    ExcepcionGlobalCsv.Motivo.NOMBRE_AUSENTE,
                     "El nombre del archivo es obligatorio"
             );
         }
@@ -74,7 +75,8 @@ public final class EntradaCsv {
         String nombre = limpio.toString().strip();
 
         if (nombre.isEmpty()) {
-            throw new IllegalArgumentException(
+            throw new ExcepcionGlobalCsv(
+                    ExcepcionGlobalCsv.Motivo.NOMBRE_INVALIDO,
                     "El nombre del archivo esta vacio"
             );
         }
@@ -84,13 +86,15 @@ public final class EntradaCsv {
         );
 
         if (caracteres > MAX_CARACTERES_NOMBRE) {
-            throw new IllegalArgumentException(
+            throw new ExcepcionGlobalCsv(
+                    ExcepcionGlobalCsv.Motivo.NOMBRE_INVALIDO,
                     "El nombre supera 128 caracteres"
             );
         }
 
         if (!nombre.toLowerCase(Locale.ROOT).endsWith(".csv")) {
-            throw new IllegalArgumentException(
+            throw new ExcepcionGlobalCsv(
+                    ExcepcionGlobalCsv.Motivo.EXTENSION_INVALIDA,
                     "El archivo debe tener extension .csv"
             );
         }

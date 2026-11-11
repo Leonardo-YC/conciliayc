@@ -22,6 +22,10 @@ final class MapeadorPersistencia {
         // Clase utilitaria sin estado.
     }
 
+    static String versionReglas() {
+        return VERSION_REGLAS;
+    }
+
     static ConciliacionEntity conciliacion(
             EntradaCsv entradaA,
             EntradaCsv entradaB,

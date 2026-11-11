@@ -3,6 +3,7 @@ package com.conciliayc.domain.csv;
 import com.conciliayc.domain.model.Fuente;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -21,6 +22,18 @@ class EntradaCsvTest {
                 CABECERA
                 + "\nENV-0001,2026-10-01,2,ENTREGADO\n"
         );
+    }
+
+    private static void assertMotivoGlobal(
+            IllegalArgumentException error,
+            ExcepcionGlobalCsv.Motivo motivoEsperado
+    ) {
+        ExcepcionGlobalCsv errorCsv = assertInstanceOf(
+                ExcepcionGlobalCsv.class,
+                error
+        );
+
+        assertEquals(motivoEsperado, errorCsv.motivo());
     }
 
     @Test
@@ -142,13 +155,20 @@ class EntradaCsvTest {
         };
 
         for (String nombre : nombresInvalidos) {
-            assertThrows(
+            IllegalArgumentException error = assertThrows(
                     IllegalArgumentException.class,
                     () -> EntradaCsv.preparar(
                             Fuente.A,
                             nombre,
                             csvValido()
                     )
+            );
+
+            assertMotivoGlobal(
+                    error,
+                    nombre == null
+                            ? ExcepcionGlobalCsv.Motivo.NOMBRE_AUSENTE
+                            : ExcepcionGlobalCsv.Motivo.NOMBRE_INVALIDO
             );
         }
     }
@@ -163,13 +183,18 @@ class EntradaCsvTest {
         };
 
         for (String nombre : nombresInvalidos) {
-            assertThrows(
+            IllegalArgumentException error = assertThrows(
                     IllegalArgumentException.class,
                     () -> EntradaCsv.preparar(
                             Fuente.A,
                             nombre,
                             csvValido()
                     )
+            );
+
+            assertMotivoGlobal(
+                    error,
+                    ExcepcionGlobalCsv.Motivo.EXTENSION_INVALIDA
             );
         }
     }
@@ -197,13 +222,18 @@ class EntradaCsvTest {
                 )
         );
 
-        assertThrows(
+        IllegalArgumentException error = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
                         Fuente.A,
                         nombre129,
                         csvValido()
                 )
+        );
+
+        assertMotivoGlobal(
+                error,
+                ExcepcionGlobalCsv.Motivo.NOMBRE_INVALIDO
         );
     }
 
@@ -218,13 +248,17 @@ class EntradaCsvTest {
                 )
         );
 
-        assertThrows(
+        IllegalArgumentException errorContenido = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
                         Fuente.A,
                         "informe.csv",
                         null
                 )
+        );
+
+        assertFalse(
+                errorContenido instanceof ExcepcionGlobalCsv
         );
     }
 
@@ -235,7 +269,7 @@ class EntradaCsvTest {
                 (byte) 0x28
         };
 
-        assertThrows(
+        IllegalArgumentException errorUtf8 = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
                         Fuente.A,
@@ -244,7 +278,12 @@ class EntradaCsvTest {
                 )
         );
 
-        assertThrows(
+        assertMotivoGlobal(
+                errorUtf8,
+                ExcepcionGlobalCsv.Motivo.UTF8_INVALIDO
+        );
+
+        IllegalArgumentException errorEncabezado = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
                         Fuente.A,
@@ -253,13 +292,37 @@ class EntradaCsvTest {
                 )
         );
 
-        assertThrows(
+        assertMotivoGlobal(
+                errorEncabezado,
+                ExcepcionGlobalCsv.Motivo.ENCABEZADO_INVALIDO
+        );
+
+        IllegalArgumentException errorSinFilas = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
                         Fuente.A,
                         "informe.csv",
                         bytes(CABECERA + "\n")
                 )
+        );
+
+        assertMotivoGlobal(
+                errorSinFilas,
+                ExcepcionGlobalCsv.Motivo.SIN_FILAS_DATOS
+        );
+
+        IllegalArgumentException errorArchivoVacio = assertThrows(
+                IllegalArgumentException.class,
+                () -> EntradaCsv.preparar(
+                        Fuente.A,
+                        "informe.csv",
+                        new byte[0]
+                )
+        );
+
+        assertMotivoGlobal(
+                errorArchivoVacio,
+                ExcepcionGlobalCsv.Motivo.ARCHIVO_VACIO
         );
     }
 
@@ -327,6 +390,16 @@ class EntradaCsvTest {
                 errorUtf8.getMessage()
         );
 
+        assertMotivoGlobal(
+                errorUtf8,
+                ExcepcionGlobalCsv.Motivo.UTF8_INVALIDO
+        );
+
+        assertInstanceOf(
+                CharacterCodingException.class,
+                errorUtf8.getCause()
+        );
+
         IllegalArgumentException errorNul = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
@@ -341,19 +414,29 @@ class EntradaCsvTest {
                 errorNul.getMessage()
         );
 
+        assertMotivoGlobal(
+                errorNul,
+                ExcepcionGlobalCsv.Motivo.CARACTER_NUL
+        );
+
         byte[] soloBom = {
                 (byte) 0xEF,
                 (byte) 0xBB,
                 (byte) 0xBF
         };
 
-        assertThrows(
+        IllegalArgumentException errorSoloBom = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
                         Fuente.A,
                         "interno.csv",
                         soloBom
                 )
+        );
+
+        assertMotivoGlobal(
+                errorSoloBom,
+                ExcepcionGlobalCsv.Motivo.TEXTO_VACIO
         );
     }
 
@@ -398,6 +481,11 @@ class EntradaCsvTest {
                 "El archivo CSV supera 1 MiB",
                 error.getMessage()
         );
+
+        assertMotivoGlobal(
+                error,
+                ExcepcionGlobalCsv.Motivo.TAMANIO_EXCEDIDO
+        );
     }
 
     @Test
@@ -405,13 +493,18 @@ class EntradaCsvTest {
         String[] saltos = {"\n", "\r\n"};
 
         for (String salto : saltos) {
-            assertThrows(
+            IllegalArgumentException errorSinFilas = assertThrows(
                     IllegalArgumentException.class,
                     () -> EntradaCsv.preparar(
                             Fuente.A,
                             "interno.csv",
                             bytes(CABECERA + salto)
                     )
+            );
+
+            assertMotivoGlobal(
+                    errorSinFilas,
+                    ExcepcionGlobalCsv.Motivo.SIN_FILAS_DATOS
             );
 
             EntradaCsv unaFila = EntradaCsv.preparar(
@@ -454,6 +547,11 @@ class EntradaCsvTest {
                     "El CSV supera el maximo de 1000 filas de datos",
                     error.getMessage()
             );
+
+            assertMotivoGlobal(
+                    error,
+                    ExcepcionGlobalCsv.Motivo.EXCESO_FILAS
+            );
         }
     }
 
@@ -476,6 +574,11 @@ class EntradaCsvTest {
                 cabeceraIncorrecta.getMessage()
         );
 
+        assertMotivoGlobal(
+                cabeceraIncorrecta,
+                ExcepcionGlobalCsv.Motivo.ENCABEZADO_INVALIDO
+        );
+
         IllegalArgumentException saltoIncorrecto = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
@@ -488,6 +591,11 @@ class EntradaCsvTest {
         assertEquals(
                 "Salto de linea no admitido",
                 saltoIncorrecto.getMessage()
+        );
+
+        assertMotivoGlobal(
+                saltoIncorrecto,
+                ExcepcionGlobalCsv.Motivo.SALTO_LINEA_INVALIDO
         );
     }
 
@@ -515,7 +623,7 @@ class EntradaCsvTest {
 
         String nombre129 = simbolo.repeat(125) + ".CSV";
 
-        assertThrows(
+        IllegalArgumentException errorNombreLargo = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
                         Fuente.B,
@@ -524,13 +632,23 @@ class EntradaCsvTest {
                 )
         );
 
-        assertThrows(
+        assertMotivoGlobal(
+                errorNombreLargo,
+                ExcepcionGlobalCsv.Motivo.NOMBRE_INVALIDO
+        );
+
+        IllegalArgumentException errorNombreVacio = assertThrows(
                 IllegalArgumentException.class,
                 () -> EntradaCsv.preparar(
                         Fuente.B,
                         "/home/reportes/\u0007\t",
                         csvValido()
                 )
+        );
+
+        assertMotivoGlobal(
+                errorNombreVacio,
+                ExcepcionGlobalCsv.Motivo.NOMBRE_INVALIDO
         );
     }
 

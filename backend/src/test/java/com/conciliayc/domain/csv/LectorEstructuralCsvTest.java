@@ -11,6 +11,18 @@ class LectorEstructuralCsvTest {
     private static final String CABECERA =
             "referencia_envio,fecha_registro,unidades,estado";
 
+    private static void assertMotivoGlobal(
+            IllegalArgumentException error,
+            ExcepcionGlobalCsv.Motivo motivoEsperado
+    ) {
+        ExcepcionGlobalCsv errorCsv = assertInstanceOf(
+                ExcepcionGlobalCsv.class,
+                error
+        );
+
+        assertEquals(motivoEsperado, errorCsv.motivo());
+    }
+
     @Test
     void debeLeerLfConNumerosDeLinea() {
         String fila1 = "ENV-0001,2026-10-01,2,ENTREGADO";
@@ -67,22 +79,36 @@ class LectorEstructuralCsvTest {
         assertEquals(5, filas.get(3).numeroLinea());
     }
 
-
     @Test
     void debeExcluirSoloLineaTerminalArtificial() {
-        assertThrows(
+        IllegalArgumentException sinSalto = assertThrows(
                 IllegalArgumentException.class,
                 () -> LectorEstructuralCsv.leer(CABECERA)
         );
 
-        assertThrows(
+        assertMotivoGlobal(
+                sinSalto,
+                ExcepcionGlobalCsv.Motivo.SIN_FILAS_DATOS
+        );
+
+        IllegalArgumentException conLf = assertThrows(
                 IllegalArgumentException.class,
                 () -> LectorEstructuralCsv.leer(CABECERA + "\n")
         );
 
-        assertThrows(
+        assertMotivoGlobal(
+                conLf,
+                ExcepcionGlobalCsv.Motivo.SIN_FILAS_DATOS
+        );
+
+        IllegalArgumentException conCrLf = assertThrows(
                 IllegalArgumentException.class,
                 () -> LectorEstructuralCsv.leer(CABECERA + "\r\n")
+        );
+
+        assertMotivoGlobal(
+                conCrLf,
+                ExcepcionGlobalCsv.Motivo.SIN_FILAS_DATOS
         );
 
         assertEquals(
@@ -92,7 +118,6 @@ class LectorEstructuralCsvTest {
                 LectorEstructuralCsv.leer(CABECERA + "\n\n")
         );
     }
-
 
     @Test
     void debeExigirEncabezadoExacto() {
@@ -106,22 +131,36 @@ class LectorEstructuralCsvTest {
         };
 
         for (String cabecera : incorrectos) {
-            assertThrows(
+            IllegalArgumentException error = assertThrows(
                     IllegalArgumentException.class,
                     () -> LectorEstructuralCsv.leer(
                             cabecera + "\nfila"
                     )
             );
+
+            assertMotivoGlobal(
+                    error,
+                    ExcepcionGlobalCsv.Motivo.ENCABEZADO_INVALIDO
+            );
         }
 
-        assertThrows(
+        IllegalArgumentException errorNulo = assertThrows(
                 IllegalArgumentException.class,
                 () -> LectorEstructuralCsv.leer(null)
         );
 
-        assertThrows(
+        assertFalse(
+                errorNulo instanceof ExcepcionGlobalCsv
+        );
+
+        IllegalArgumentException errorTextoVacio = assertThrows(
                 IllegalArgumentException.class,
                 () -> LectorEstructuralCsv.leer("")
+        );
+
+        assertMotivoGlobal(
+                errorTextoVacio,
+                ExcepcionGlobalCsv.Motivo.ENCABEZADO_INVALIDO
         );
     }
 
@@ -134,9 +173,14 @@ class LectorEstructuralCsvTest {
         };
 
         for (String texto : incorrectos) {
-            assertThrows(
+            IllegalArgumentException error = assertThrows(
                     IllegalArgumentException.class,
                     () -> LectorEstructuralCsv.leer(texto)
+            );
+
+            assertMotivoGlobal(
+                    error,
+                    ExcepcionGlobalCsv.Motivo.SALTO_LINEA_INVALIDO
             );
         }
     }
@@ -193,7 +237,6 @@ class LectorEstructuralCsvTest {
                 )
         );
     }
-
 
     @Test
     void debeAceptarUnaFilaConLfYCrLf() {
@@ -258,12 +301,17 @@ class LectorEstructuralCsvTest {
                     + salto
                     + ("dato" + salto).repeat(1_001);
 
-            assertThrows(
+            IllegalArgumentException error = assertThrows(
                     IllegalArgumentException.class,
                     () -> LectorEstructuralCsv.leer(texto),
                     "Debe rechazar 1001 filas con salto: "
                             + salto.replace("\r", "\\r")
                                    .replace("\n", "\\n")
+            );
+
+            assertMotivoGlobal(
+                    error,
+                    ExcepcionGlobalCsv.Motivo.EXCESO_FILAS
             );
         }
     }
@@ -295,9 +343,14 @@ class LectorEstructuralCsvTest {
                 + "dato\n".repeat(999)
                 + "\n\n";
 
-        assertThrows(
+        IllegalArgumentException error = assertThrows(
                 IllegalArgumentException.class,
                 () -> LectorEstructuralCsv.leer(textoExcedido)
+        );
+
+        assertMotivoGlobal(
+                error,
+                ExcepcionGlobalCsv.Motivo.EXCESO_FILAS
         );
     }
 

@@ -1,10 +1,12 @@
 package com.conciliayc.api;
 
+import com.conciliayc.api.dto.CrearConciliacionResponse;
 import com.conciliayc.api.dto.DetalleConciliacionResponse;
 import com.conciliayc.api.dto.PaginaResultadosResponse;
 import com.conciliayc.api.dto.ResultadoConciliacionResponse;
 import com.conciliayc.application.DetalleConciliacionLectura;
 import com.conciliayc.application.PaginaResultadosLectura;
+import com.conciliayc.application.ResumenConciliacionPersistida;
 import com.conciliayc.application.ResultadoConciliacionLectura;
 import com.conciliayc.domain.model.TipoResultado;
 
@@ -19,6 +21,41 @@ import java.util.Objects;
 
 @Component
 public class ConciliacionResponseMapper {
+
+    // ======================================================
+    // E07.3 - API-01: RESPUESTA DE CREACION
+    // ======================================================
+
+    public CrearConciliacionResponse mapear(
+            ResumenConciliacionPersistida resumen,
+            String versionReglas
+    ) {
+        Objects.requireNonNull(resumen, "resumen");
+        Objects.requireNonNull(versionReglas, "versionReglas");
+
+        Map<String, Long> conteos = new LinkedHashMap<>();
+
+        for (TipoResultado tipo : TipoResultado.values()) {
+            Long cantidad = resumen.cantidadesPorTipo().get(tipo);
+
+            if (cantidad == null || cantidad < 0) {
+                throw new IllegalStateException(
+                        "Resumen de conciliacion inconsistente"
+                );
+            }
+
+            conteos.put(tipo.name(), cantidad);
+        }
+
+        return new CrearConciliacionResponse(
+                resumen.id(),
+                versionReglas,
+                resumen.filasA(),
+                resumen.filasB(),
+                resumen.totalResultados(),
+                conteos
+        );
+    }
 
     // ======================================================
     // E07.1 - API-02: METADATOS Y RESUMEN
