@@ -17,6 +17,9 @@ import jakarta.servlet.MultipartConfigElement;
 
 import javax.sql.DataSource;
 
+import org.apache.catalina.connector.Connector;
+import org.apache.coyote.AbstractProtocol;
+
 import org.hibernate.exception.JDBCConnectionException;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -32,13 +35,23 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
+import org.springframework.boot.origin.Origin;
+import org.springframework.boot.origin.OriginLookup;
+import org.springframework.boot.origin.TextResourceOrigin;
 import org.springframework.boot.servlet.autoconfigure.MultipartProperties;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.InvalidDataAccessResourceUsageException;
@@ -57,6 +70,8 @@ import org.springframework.web.multipart.MultipartException;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -2153,5 +2168,492 @@ class ConciliacionCargaTransporteHttpTest {
         );
 
         verifyNoInteractions(servicioConciliacion);
+    }
+}
+
+// ==========================================================
+// TERCERA CLASE DE NIVEL SUPERIOR (VISIBILIDAD DE PAQUETE)
+// E07.4.2 — VERIFICACION DE ESCUCHA LOCAL
+//
+// Solo se ejecuta con:
+// -Dconciliayc.http.bind.enabled=true
+//
+// NO utiliza ConciliaYcApplication.
+// NO sobrescribe server.address.
+// NO realiza solicitudes HTTP ni operaciones Oracle.
+// ==========================================================
+
+@EnabledIfSystemProperty(
+        named = "conciliayc.http.bind.enabled",
+        matches = "true"
+)
+@SpringBootTest(
+        classes =
+                ConciliacionCargaTransporteHttpTest
+                        .ConfiguracionTransporte.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "server.port=0",
+                "spring.main.web-application-type=servlet",
+                "spring.data.jpa.repositories.enabled=false",
+                "spring.data.jdbc.repositories.enabled=false",
+                "spring.sql.init.mode=never"
+        }
+)
+class ConciliacionEscuchaLocalTest {
+
+    private static final String DIRECCION_ESPERADA =
+            "127.0.0.1";
+
+    private static final long MAX_ARCHIVO =
+            1_048_576L;
+
+    private static final long MAX_SOLICITUD =
+            3_145_728L;
+
+    // ======================================================
+    // CONTEXTO Y CONFIGURACION EFECTIVA
+    // ======================================================
+
+    @Autowired
+    private ServletWebServerApplicationContext contexto;
+
+    @Autowired
+    private ConfigurableEnvironment entorno;
+
+    @Autowired
+    private ServerProperties serverProperties;
+
+    @Autowired
+    private MultipartProperties multipartProperties;
+
+    @Autowired
+    private MultipartConfigElement multipartConfig;
+
+    // ======================================================
+    // SERVICIOS SIMULADOS
+    // ======================================================
+
+    @MockitoBean
+    private ServicioConciliacion servicioConciliacion;
+
+    @MockitoBean
+    private ServicioConsultaConciliacion servicioConsulta;
+
+    // ======================================================
+    // PROTECCION DE ORACLE ANTES DE CADA PRUEBA
+    // ======================================================
+
+    @BeforeEach
+    void verificarAislamientoAntesDeCadaPrueba() {
+
+        assertEquals(
+                0,
+                contexto.getBeanNamesForType(
+                        DataSource.class,
+                        false,
+                        false
+                ).length,
+                "PROHIBIDO: existe DataSource"
+        );
+
+        assertEquals(
+                0,
+                contexto.getBeanNamesForType(
+                        EntityManagerFactory.class,
+                        false,
+                        false
+                ).length,
+                "PROHIBIDO: existe EntityManagerFactory"
+        );
+
+        assertEquals(
+                0,
+                contexto.getBeanNamesForType(
+                        JpaRepository.class,
+                        false,
+                        false
+                ).length,
+                "PROHIBIDO: existen repositorios JPA"
+        );
+
+        assertEquals(
+                0,
+                contexto.getBeanNamesForType(
+                        JdbcTemplate.class,
+                        false,
+                        false
+                ).length,
+                "PROHIBIDO: existe JdbcTemplate"
+        );
+
+        assertEquals(
+                0,
+                contexto.getBeanNamesForType(
+                        PlatformTransactionManager.class,
+                        false,
+                        false
+                ).length,
+                "PROHIBIDO: existe TransactionManager"
+        );
+
+        assertEquals(
+                0,
+                contexto.getBeanNamesForType(
+                        com.conciliayc.ConciliaYcApplication.class,
+                        false,
+                        false
+                ).length,
+                "PROHIBIDO: se registro la aplicacion principal"
+        );
+
+        assertTrue(
+                mockingDetails(servicioConciliacion).isMock(),
+                "ServicioConciliacion debe ser Mockito"
+        );
+
+        assertTrue(
+                mockingDetails(servicioConsulta).isMock(),
+                "ServicioConsultaConciliacion debe ser Mockito"
+        );
+
+        assertSame(
+                servicioConciliacion,
+                contexto.getBean(ServicioConciliacion.class)
+        );
+
+        assertSame(
+                servicioConsulta,
+                contexto.getBean(ServicioConsultaConciliacion.class)
+        );
+
+        assertEquals(
+                1,
+                contexto.getBeanNamesForType(
+                        ConciliacionCargaController.class
+                ).length
+        );
+
+        assertEquals(
+                1,
+                contexto.getBeanNamesForType(
+                        ConciliacionController.class
+                ).length
+        );
+
+        assertEquals(
+                1,
+                contexto.getBeanNamesForType(
+                        ConciliacionCargaExceptionHandler.class
+                ).length
+        );
+
+        assertEquals(
+                1,
+                contexto.getBeanNamesForType(
+                        ConciliacionResponseMapper.class
+                ).length
+        );
+    }
+
+    // ======================================================
+    // PRUEBA UNICA DE E07.4.2
+    // ======================================================
+
+    @Test
+    void debeCargarDireccionHabitualYVincularTomcatALoopback()
+            throws Exception {
+
+        // Primero verificar el aislamiento de persistencia.
+        verificarAislamientoAntesDeCadaPrueba();
+
+        // --------------------------------------------------
+        // 1. VALOR EFECTIVO DE SPRING
+        // --------------------------------------------------
+
+        assertEquals(
+                DIRECCION_ESPERADA,
+                entorno.getRequiredProperty("server.address"),
+                "server.address tiene un valor inesperado"
+        );
+
+        // --------------------------------------------------
+        // 2. IDENTIFICAR LA FUENTE EFECTIVA
+        //
+        // Se omite el adaptador sintetico
+        // configurationProperties, pero se revisan las
+        // fuentes reales en su orden de precedencia.
+        // --------------------------------------------------
+
+        PropertySource<?> fuenteEfectiva = null;
+
+        for (PropertySource<?> fuente
+                : entorno.getPropertySources()) {
+
+            if ("configurationProperties".equals(
+                    fuente.getName()
+            )) {
+                continue;
+            }
+
+            if (fuente.getProperty("server.address") != null) {
+                fuenteEfectiva = fuente;
+                break;
+            }
+        }
+
+        assertNotNull(
+                fuenteEfectiva,
+                "No se localizo el origen de server.address"
+        );
+
+        // --------------------------------------------------
+        // 3. EXIGIR ORIGEN RASTREABLE DE ARCHIVO
+        // --------------------------------------------------
+
+        Origin origen = OriginLookup.getOrigin(
+                fuenteEfectiva,
+                "server.address"
+        );
+
+        TextResourceOrigin origenArchivo = assertInstanceOf(
+                TextResourceOrigin.class,
+                origen,
+                "La propiedad no procede de un recurso "
+                        + "de texto rastreable"
+        );
+
+        Resource recursoOrigen = origenArchivo.getResource();
+
+        assertNotNull(
+                recursoOrigen,
+                "No se identifico el recurso de origen"
+        );
+
+        // --------------------------------------------------
+        // 4. EXIGIR EL APPLICATION.PROPERTIES HABITUAL
+        //
+        // El URL debe ser exactamente el mismo que el
+        // application.properties del classpath principal.
+        // --------------------------------------------------
+
+        ClassPathResource recursoHabitual =
+                new ClassPathResource("application.properties");
+
+        assertTrue(
+                recursoHabitual.exists(),
+                "No existe application.properties en el classpath"
+        );
+
+        assertEquals(
+                recursoHabitual.getURL().toExternalForm(),
+                recursoOrigen.getURL().toExternalForm(),
+                "server.address fue sobrescrita por un "
+                        + "recurso distinto del habitual"
+        );
+
+        // --------------------------------------------------
+        // 5. SERVERPROPERTIES: DIRECCION VINCULADA
+        // --------------------------------------------------
+
+        InetAddress direccionSpring =
+                serverProperties.getAddress();
+
+        assertNotNull(
+                direccionSpring,
+                "ServerProperties no recibio server.address"
+        );
+
+        assertInstanceOf(
+                Inet4Address.class,
+                direccionSpring,
+                "ServerProperties no utiliza IPv4"
+        );
+
+        assertTrue(
+                direccionSpring.isLoopbackAddress(),
+                "ServerProperties no utiliza loopback"
+        );
+
+        assertEquals(
+                DIRECCION_ESPERADA,
+                direccionSpring.getHostAddress()
+        );
+
+        // --------------------------------------------------
+        // 6. SERVIDOR TOMCAT REAL
+        // --------------------------------------------------
+
+        TomcatWebServer servidor = assertInstanceOf(
+                TomcatWebServer.class,
+                contexto.getWebServer(),
+                "El servidor embebido no es Tomcat"
+        );
+
+        int puerto = servidor.getPort();
+
+        assertTrue(
+                puerto > 0 && puerto <= 65535,
+                "Puerto real de Tomcat invalido"
+        );
+
+        assertEquals(
+                puerto,
+                entorno.getRequiredProperty(
+                        "local.server.port",
+                        Integer.class
+                )
+        );
+
+        // --------------------------------------------------
+        // 7. INSPECCION DE TODOS LOS CONECTORES
+        // --------------------------------------------------
+
+        Connector[] conectores =
+                servidor.getTomcat()
+                        .getService()
+                        .findConnectors();
+
+        assertEquals(
+                1,
+                conectores.length,
+                "Se esperaba un unico conector HTTP"
+        );
+
+        Connector conector = conectores[0];
+
+        assertTrue(
+                conector.getProtocolHandler()
+                        instanceof AbstractProtocol<?>,
+                "El conector no utiliza AbstractProtocol"
+        );
+
+        AbstractProtocol<?> protocolo =
+                (AbstractProtocol<?>)
+                        conector.getProtocolHandler();
+
+        InetAddress direccionTomcat =
+                protocolo.getAddress();
+
+        assertNotNull(
+                direccionTomcat,
+                "Tomcat no tiene una direccion explicita"
+        );
+
+        assertInstanceOf(
+                Inet4Address.class,
+                direccionTomcat,
+                "Tomcat no utiliza IPv4"
+        );
+
+        assertTrue(
+                direccionTomcat.isLoopbackAddress(),
+                "Tomcat no escucha exclusivamente en loopback"
+        );
+
+        assertEquals(
+                DIRECCION_ESPERADA,
+                direccionTomcat.getHostAddress(),
+                "Tomcat no utiliza 127.0.0.1"
+        );
+
+        assertEquals(
+                direccionSpring,
+                direccionTomcat,
+                "Spring y Tomcat tienen direcciones diferentes"
+        );
+
+        assertEquals(
+                puerto,
+                conector.getLocalPort(),
+                "El conector no esta vinculado al puerto real"
+        );
+
+        // --------------------------------------------------
+        // 8. LIMITES MULTIPART EFECTIVOS
+        // --------------------------------------------------
+
+        assertEquals(
+                "1MB",
+                entorno.getRequiredProperty(
+                        "spring.servlet.multipart.max-file-size"
+                )
+        );
+
+        assertEquals(
+                "3MB",
+                entorno.getRequiredProperty(
+                        "spring.servlet.multipart.max-request-size"
+                )
+        );
+
+        assertEquals(
+                MAX_ARCHIVO,
+                multipartProperties
+                        .getMaxFileSize()
+                        .toBytes()
+        );
+
+        assertEquals(
+                MAX_SOLICITUD,
+                multipartProperties
+                        .getMaxRequestSize()
+                        .toBytes()
+        );
+
+        assertEquals(
+                MAX_ARCHIVO,
+                multipartConfig.getMaxFileSize()
+        );
+
+        assertEquals(
+                MAX_SOLICITUD,
+                multipartConfig.getMaxRequestSize()
+        );
+
+        // --------------------------------------------------
+        // 9. NINGUNA INVOCACION DE SERVICIOS
+        // --------------------------------------------------
+
+        verifyNoInteractions(
+                servicioConciliacion,
+                servicioConsulta
+        );
+
+        // --------------------------------------------------
+        // 10. EVIDENCIA FINAL
+        // --------------------------------------------------
+
+        System.out.println(
+                "E07.4.2: ORIGEN="
+                        + recursoOrigen.getDescription()
+        );
+
+        System.out.println(
+                "E07.4.2: SERVER_ADDRESS="
+                        + direccionSpring.getHostAddress()
+        );
+
+        System.out.println(
+                "E07.4.2: TOMCAT_ADDRESS="
+                        + direccionTomcat.getHostAddress()
+        );
+
+        System.out.println(
+                "E07.4.2: TOMCAT_PORT="
+                        + conector.getLocalPort()
+        );
+
+        System.out.println(
+                "E07.4.2: ORACLE_JPA=EXCLUIDOS"
+        );
+
+        System.out.println(
+                "E07.4.2: SERVICIOS=MOCKITO"
+        );
+
+        System.out.println(
+                "E07.4.2: MULTIPART=1048576/3145728"
+        );
     }
 }
