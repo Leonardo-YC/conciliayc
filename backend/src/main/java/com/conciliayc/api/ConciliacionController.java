@@ -7,6 +7,14 @@ import com.conciliayc.application.PaginaResultadosLectura;
 import com.conciliayc.application.ServicioConsultaConciliacion;
 import com.conciliayc.domain.model.TipoResultado;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +29,10 @@ import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/v1/conciliaciones")
+@Tag(
+        name = "Conciliaciones",
+        description = "Conciliacion de reportes CSV de entregas operativas."
+)
 public class ConciliacionController {
 
     private final ServicioConsultaConciliacion servicioConsulta;
@@ -43,13 +55,90 @@ public class ConciliacionController {
 
     // ======================================================
     // E07.1 - API-02: CONSULTAR METADATOS
+    // E07.5.2 - DOCUMENTACION OPENAPI
     // ======================================================
 
+    @Operation(
+            operationId = "obtenerConciliacion",
+            summary = "Consultar detalle de una conciliacion",
+            description = """
+                    Recupera los metadatos y el resumen persistido
+                    de una conciliacion mediante su identificador.
+
+                    Incluye nombres de archivos, hashes SHA-256,
+                    version de reglas, fecha, filas y conteos.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Detalle recuperado correctamente.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation = DetalleConciliacionResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Identificador invalido.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation =
+                                            ConciliacionCargaExceptionHandler.ErrorHttpResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Conciliacion no encontrada.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation =
+                                            ConciliacionCargaExceptionHandler.ErrorHttpResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "503",
+                    description = "Servicio de consulta temporalmente no disponible.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation =
+                                            ConciliacionCargaExceptionHandler.ErrorHttpResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "500",
+                    description = "Error interno de consulta.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation =
+                                            ConciliacionCargaExceptionHandler.ErrorHttpResponse.class
+                            )
+                    )
+            )
+    })
     @GetMapping(
             path = "/{id}",
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public DetalleConciliacionResponse obtenerConciliacion(
+            @Parameter(
+                    description = "Identificador positivo de la conciliacion.",
+                    required = true,
+                    schema = @Schema(
+                            type = "integer",
+                            format = "int64",
+                            minimum = "1"
+                    )
+            )
             @PathVariable("id") long id
     ) {
         if (id <= 0) {
@@ -77,18 +166,138 @@ public class ConciliacionController {
 
     // ======================================================
     // E07.2 - API-03: CONSULTAR RESULTADOS PAGINADOS
+    // E07.5.2 - DOCUMENTACION OPENAPI
     // ======================================================
 
+    @Operation(
+            operationId = "consultarResultados",
+            summary = "Consultar resultados de una conciliacion",
+            description = """
+                    Devuelve resultados persistidos con filtro
+                    opcional por categoria y paginacion.
+
+                    El estado se interpreta de forma estricta
+                    y distingue mayusculas de minusculas.
+
+                    Los valores predeterminados son:
+                    pagina=0 y tamanio=20.
+
+                    El tamanio maximo permitido es 100.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Resultados recuperados correctamente.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation = PaginaResultadosResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Identificador, filtro o paginacion invalidos.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation =
+                                            ConciliacionCargaExceptionHandler.ErrorHttpResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Conciliacion no encontrada.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation =
+                                            ConciliacionCargaExceptionHandler.ErrorHttpResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "503",
+                    description = "Servicio de consulta temporalmente no disponible.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation =
+                                            ConciliacionCargaExceptionHandler.ErrorHttpResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "500",
+                    description = "Error interno de consulta.",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation =
+                                            ConciliacionCargaExceptionHandler.ErrorHttpResponse.class
+                            )
+                    )
+            )
+    })
     @GetMapping(
             path = "/{id}/resultados",
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public PaginaResultadosResponse consultarResultados(
+            @Parameter(
+                    description = "Identificador positivo de la conciliacion.",
+                    required = true,
+                    schema = @Schema(
+                            type = "integer",
+                            format = "int64",
+                            minimum = "1"
+                    )
+            )
             @PathVariable("id") long id,
+
+            @Parameter(
+                    description = "Categoria opcional. Valores exactos y sensibles a mayusculas.",
+                    required = false,
+                    schema = @Schema(
+                            type = "string",
+                            allowableValues = {
+                                    "COINCIDENTE",
+                                    "DISCREPANTE",
+                                    "SOLO_A",
+                                    "SOLO_B",
+                                    "AMBIGUA_A",
+                                    "AMBIGUA_B",
+                                    "INVALIDO_A",
+                                    "INVALIDO_B"
+                            }
+                    )
+            )
             @RequestParam(value = "estado", required = false)
             String estado,
+
+            @Parameter(
+                    description = "Indice de pagina desde cero. Solo digitos decimales.",
+                    required = false,
+                    schema = @Schema(
+                            type = "string",
+                            pattern = "^[0-9]+$",
+                            defaultValue = "0"
+                    )
+            )
             @RequestParam(value = "pagina", required = false)
             String pagina,
+
+            @Parameter(
+                    description = "Cantidad por pagina entre 1 y 100. Solo digitos decimales.",
+                    required = false,
+                    schema = @Schema(
+                            type = "string",
+                            pattern = "^[0-9]+$",
+                            defaultValue = "20"
+                    )
+            )
             @RequestParam(value = "tamanio", required = false)
             String tamanio
     ) {
