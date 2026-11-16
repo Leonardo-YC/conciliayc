@@ -85,4 +85,45 @@
         </plugins>
     </build>
 
+    <profiles>
+
+        <!-- P5-B.3: activacion Maven EXPLICITA; no equivale al perfil Spring oracle-test. -->
+        <profile>
+            <id>oracle-it-manual</id>
+
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <version>3.6.1</version>
+
+                        <executions>
+                            <execution>
+                                <id>default</id>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                    <goal>verify</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+
+                        <configuration>
+                            <failIfNoTests>true</failIfNoTests>
+
+                            <includes>
+                                <include>**/com/conciliayc/OracleConexionIT.java</include>
+                                <include>**/com/conciliayc/persistence/MapeoJpaOracleIT.java</include>
+                                <include>**/com/conciliayc/application/PersistenciaConciliacionOracleIT.java</include>
+                                <include>**/com/conciliayc/application/ConsultaConciliacionOracleIT.java</include>
+                            </includes>
+                        </configuration>
+
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+    </profiles>
+
 </project>

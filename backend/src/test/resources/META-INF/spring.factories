@@ -1,0 +1,4 @@
+# ConciliaYC C01 - E08.2.3-P5-B.1 - TEST CLASSPATH ONLY
+# Spring TestContext discovers this factory before preparing Oracle IT contexts.
+org.springframework.test.context.ContextCustomizerFactory=\
+com.conciliayc.testing.oracle.OracleITContextCustomizerFactory

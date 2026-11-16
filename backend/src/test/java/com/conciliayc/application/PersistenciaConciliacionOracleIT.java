@@ -6,7 +6,7 @@ import com.conciliayc.persistence.repository.ResultadoJpaRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.conciliayc.testing.oracle.OracleIsolatedIT;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -25,14 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {
-                "spring.jpa.hibernate.ddl-auto=validate",
-                "spring.jpa.generate-ddl=false",
-                "spring.sql.init.mode=never"
-        }
-)
+@OracleIsolatedIT
 class PersistenciaConciliacionOracleIT {
 
     @Autowired
@@ -406,6 +399,8 @@ class PersistenciaConciliacionOracleIT {
                 )
         );
 
+        Throwable falloPrincipal = null;
+
         try {
             // Se intercepta exclusivamente el guardado de
             // resultados en este contexto de prueba.
@@ -463,6 +458,31 @@ class PersistenciaConciliacionOracleIT {
             );
 
             assertNotNull(error);
+            // Solo se acepta el fallo inyectado directamente o envuelto
+            // en excepciones conocidas de persistencia/transacciones.
+            boolean falloControlado = false;
+            Throwable causa = error;
+            for (int profundidad = 0; causa != null && profundidad < 8; profundidad++) {
+                if (causa.getClass() == IllegalStateException.class
+                        && "FALLO_E063_CONTROLADO".equals(causa.getMessage())) {
+                    falloControlado = true;
+                    break;
+                }
+                if (!(causa instanceof org.springframework.dao.DataAccessException)
+                        && !(causa instanceof org.springframework.transaction.TransactionException)
+                        && !(causa instanceof jakarta.persistence.PersistenceException)) {
+                    break;
+                }
+                Throwable siguiente = causa.getCause();
+                if (siguiente == causa) {
+                    break;
+                }
+                causa = siguiente;
+            }
+            assertTrue(
+                    falloControlado,
+                    "No se recibio FALLO_E063_CONTROLADO ni una envoltura admitida"
+            );
 
             assertTrue(
                     escriturasPreviasVerificadas.get(),
@@ -518,21 +538,57 @@ class PersistenciaConciliacionOracleIT {
                     ))
             );
         }
+        catch (RuntimeException | Error fallo) {
+            falloPrincipal = fallo;
+            throw fallo;
+        }
         finally {
+            Throwable falloReset = null;
+            Throwable falloResiduos = null;
             try {
-                // Retirar la simulacion, tambien ante fallos.
+                // Retirar el comportamiento inyectado incluso ante fallos.
                 reset(spy);
             }
-            finally {
-                // Limpieza de emergencia por identificadores
-                // sinteticos, solo ante un residuo inesperado.
-                eliminarResiduosDeEstaPrueba(
+            catch (RuntimeException | Error fallo) {
+                falloReset = fallo;
+            }
+            try {
+                // Inspeccionar los residuos aunque reset(spy) haya fallado.
+                // No borrar ningun dato ni ocultar la excepcion original.
+                verificarAusenciaDeResiduosDeEstaPrueba(
                         consulta,
                         nombreA,
                         nombreB,
                         contenidoA,
                         contenidoB
                 );
+            }
+            catch (RuntimeException | Error fallo) {
+                falloResiduos = fallo;
+            }
+
+            if (falloPrincipal != null) {
+                if (falloReset != null && falloReset != falloPrincipal) {
+                    falloPrincipal.addSuppressed(falloReset);
+                }
+                if (falloResiduos != null && falloResiduos != falloPrincipal) {
+                    falloPrincipal.addSuppressed(falloResiduos);
+                }
+            }
+            else if (falloReset != null) {
+                if (falloResiduos != null && falloResiduos != falloReset) {
+                    falloReset.addSuppressed(falloResiduos);
+                }
+                if (falloReset instanceof Error errorReset) {
+                    throw errorReset;
+                }
+                throw (RuntimeException) falloReset;
+            }
+            else if (falloResiduos != null) {
+                if (falloResiduos instanceof Error errorResiduos) {
+                    throw errorResiduos;
+                }
+                throw (RuntimeException) falloResiduos;
             }
         }
     }
@@ -561,7 +617,7 @@ class PersistenciaConciliacionOracleIT {
         ));
     }
 
-    private static void eliminarResiduosDeEstaPrueba(
+    private static void verificarAusenciaDeResiduosDeEstaPrueba(
             JdbcTemplate consulta,
             String nombreA,
             String nombreB,
@@ -586,40 +642,10 @@ class PersistenciaConciliacionOracleIT {
                 MapeadorPersistencia.sha256(contenidoB)
         );
 
-        for (Long id : ids) {
-            // Solo se ejecutan DELETE si una insercion
-            // inesperadamente quedo confirmada.
-            // Se respeta el orden de las FK.
-            consulta.update(
-                    "DELETE FROM RESULTADO WHERE CONCILIACION_ID = ?",
-                    id
-            );
-
-            consulta.update(
-                    "DELETE FROM REGISTRO WHERE CONCILIACION_ID = ?",
-                    id
-            );
-
-            consulta.update(
-                    """
-                    DELETE FROM CONCILIACION
-                    WHERE ID = ?
-                      AND NOMBRE_A = ?
-                      AND NOMBRE_B = ?
-                      AND HASH_A = ?
-                      AND HASH_B = ?
-                    """,
-                    id,
-                    nombreA,
-                    nombreB,
-                    MapeadorPersistencia.sha256(contenidoA),
-                    MapeadorPersistencia.sha256(contenidoB)
-            );
-        }
-
         if (!ids.isEmpty()) {
             throw new AssertionError(
-                    "Se detectaron residuos: fue necesaria limpieza de emergencia"
+                    "Rollback no acreditado: " + ids.size()
+                            + " conciliaciones residuales; no se borraron datos"
             );
         }
     }

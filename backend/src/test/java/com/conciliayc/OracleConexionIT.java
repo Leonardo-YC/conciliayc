@@ -2,7 +2,7 @@ package com.conciliayc;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.conciliayc.testing.oracle.OracleIsolatedIT;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -12,9 +12,7 @@ import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.NONE
-)
+@OracleIsolatedIT
 class OracleConexionIT {
 
     @Autowired
@@ -32,7 +30,8 @@ class OracleConexionIT {
 
             String sqlIdentidad = """
                 SELECT
-                    USER AS USUARIO,
+                    SYS_CONTEXT('USERENV', 'SESSION_USER') AS USUARIO,
+                    SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AS ESQUEMA,
                     SYS_CONTEXT('USERENV', 'CON_NAME') AS PDB
                 FROM DUAL
                 """;
@@ -46,8 +45,13 @@ class OracleConexionIT {
                 assertTrue(resultado.next());
 
                 assertEquals(
-                    "CONCILIAYC_APP",
+                    "CONCILIAYC_TEST",
                     resultado.getString("USUARIO")
+                );
+
+                assertEquals(
+                    "CONCILIAYC_TEST",
+                    resultado.getString("ESQUEMA")
                 );
 
                 assertEquals(

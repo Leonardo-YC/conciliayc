@@ -11,9 +11,10 @@ import org.hibernate.stat.Statistics;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.conciliayc.testing.oracle.OracleIsolatedIT;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.Rollback;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,16 +30,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {
-                "spring.jpa.hibernate.ddl-auto=validate",
-                "spring.jpa.generate-ddl=false",
-                "spring.sql.init.mode=never",
-                "spring.jpa.properties.hibernate.generate_statistics=true",
-                "spring.jpa.properties.hibernate.query.fail_on_pagination_over_collection_fetch=true"
-        }
-)
+@OracleIsolatedIT
+@TestPropertySource(properties = {
+        "spring.jpa.properties.hibernate.generate_statistics=true",
+        "spring.jpa.properties.hibernate.query.fail_on_pagination_over_collection_fetch=true"
+})
 @Transactional
 @Rollback
 class ConsultaConciliacionOracleIT {

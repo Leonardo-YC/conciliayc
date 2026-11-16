@@ -12,7 +12,7 @@ import jakarta.persistence.EntityManagerFactory;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.conciliayc.testing.oracle.OracleIsolatedIT;
 
 import javax.sql.DataSource;
 
@@ -26,14 +26,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {
-                "spring.jpa.hibernate.ddl-auto=validate",
-                "spring.jpa.generate-ddl=false",
-                "spring.sql.init.mode=never"
-        }
-)
+@OracleIsolatedIT
 class MapeoJpaOracleIT {
 
     @Autowired
