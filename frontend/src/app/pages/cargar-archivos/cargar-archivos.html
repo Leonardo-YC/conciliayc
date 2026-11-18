@@ -1,0 +1,64 @@
+<section class="carga" aria-labelledby="titulo-carga">
+  <header class="carga__encabezado">
+    <h1 id="titulo-carga">Cargar archivos</h1>
+    <p>Seleccione los reportes operativos ficticios que desea conciliar.</p>
+  </header>
+
+  <form class="carga__formulario" (submit)="enviar($event)"
+        [attr.aria-busy]="enviando() || navegando() ? 'true' : 'false'">
+    <div class="carga__archivos">
+      <div class="carga__campo">
+        <label for="archivo-a">Archivo A — reporte interno</label>
+        <input id="archivo-a" type="file" accept=".csv,text/csv"
+               [disabled]="enviando() || creacionConfirmada()"
+               [attr.aria-invalid]="errorArchivoA() ? 'true' : null"
+               aria-describedby="ayuda-a error-a"
+               (change)="seleccionarArchivo('A', $event)" />
+        <p id="ayuda-a" class="carga__ayuda">CSV, máximo 1 MiB.</p>
+        @if (archivoA(); as archivo) {
+          <p class="carga__seleccion">Seleccionado: {{ archivo.name }} ({{ archivo.size }} bytes)</p>
+        }
+        <p id="error-a" class="carga__error-campo" aria-live="polite">{{ errorArchivoA() }}</p>
+      </div>
+
+      <div class="carga__campo">
+        <label for="archivo-b">Archivo B — reporte del operador</label>
+        <input id="archivo-b" type="file" accept=".csv,text/csv"
+               [disabled]="enviando() || creacionConfirmada()"
+               [attr.aria-invalid]="errorArchivoB() ? 'true' : null"
+               aria-describedby="ayuda-b error-b"
+               (change)="seleccionarArchivo('B', $event)" />
+        <p id="ayuda-b" class="carga__ayuda">CSV, máximo 1 MiB.</p>
+        @if (archivoB(); as archivo) {
+          <p class="carga__seleccion">Seleccionado: {{ archivo.name }} ({{ archivo.size }} bytes)</p>
+        }
+        <p id="error-b" class="carga__error-campo" aria-live="polite">{{ errorArchivoB() }}</p>
+      </div>
+    </div>
+
+    <aside class="carga__requisitos" aria-label="Requisitos de archivos">
+      <h2>Requisitos del CSV</h2>
+      <p>Formato UTF-8, máximo 1 MiB por archivo y hasta 1.000 filas de datos.</p>
+      <p>Cabecera requerida: <code>referencia_envio,fecha_registro,unidades,estado</code></p>
+      <p>La estructura interna y las reglas de negocio se verificarán en el servidor.</p>
+    </aside>
+
+    <p class="carga__estado" role="status" aria-live="polite">{{ mensajeEstado() }}</p>
+
+    @if (errorEnvio(); as mensaje) {
+      <p class="carga__error-general" role="alert">{{ mensaje }}</p>
+    }
+
+    @if (errorNavegacion() && idCreado() !== null) {
+      <p class="carga__recuperacion">
+        <a [routerLink]="['/conciliaciones', idCreado()]">Ir a los resultados creados</a>
+      </p>
+    }
+
+    <div class="carga__acciones">
+      <button type="submit" [disabled]="!puedeEnviar()">
+        {{ enviando() ? 'Procesando...' : 'Conciliar' }}
+      </button>
+    </div>
+  </form>
+</section>

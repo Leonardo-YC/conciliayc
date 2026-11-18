@@ -1,0 +1,185 @@
+<section class="resultados-pagina" aria-labelledby="titulo-resultados">
+  <header class="cabecera">
+    <div>
+      <h1 id="titulo-resultados">Resultados de conciliación</h1>
+      <p class="subtitulo">Consulte el resumen y las clasificaciones de una ejecución.</p>
+    </div>
+    <a class="enlace-nueva" routerLink="/">Nueva conciliación</a>
+  </header>
+
+  @if (errorId(); as mensaje) {
+    <section class="mensaje-error" role="alert" aria-labelledby="titulo-id-invalido">
+      <h2 id="titulo-id-invalido">No se puede consultar esta conciliación</h2>
+      <p>{{ mensaje }}</p>
+      <p>Regrese a la carga para crear una nueva conciliación.</p>
+    </section>
+  } @else {
+    <p class="identificador">Conciliación <strong>#{{ idActual() }}</strong></p>
+
+    <section aria-labelledby="titulo-resumen" class="bloque">
+      <h2 id="titulo-resumen">Resumen de la ejecución</h2>
+      <div class="estado-seccion" aria-live="polite" aria-atomic="true">
+        @if (estadoDetalle() === 'cargando') {
+          <p role="status">Cargando información de la conciliación…</p>
+        } @else if (estadoDetalle() === 'error') {
+          <div class="mensaje-error" role="alert">
+            <p>{{ errorDetalle() }}</p>
+            <button type="button" (click)="recargarDetalle()">Reintentar detalle</button>
+          </div>
+        } @else if (detalle(); as info) {
+          <dl class="resumen-numerico">
+            <div><dt>Filas A</dt><dd>{{ info.filasA }}</dd></div>
+            <div><dt>Filas B</dt><dd>{{ info.filasB }}</dd></div>
+            <div><dt>Total de resultados</dt><dd>{{ info.totalResultados }}</dd></div>
+          </dl>
+          <dl class="metadatos">
+            <div><dt>Archivo A</dt><dd>{{ info.nombreA }}</dd></div>
+            <div><dt>Archivo B</dt><dd>{{ info.nombreB }}</dd></div>
+            <div><dt>Fecha de creación (ISO)</dt><dd>{{ info.creadaEn }}</dd></div>
+            <div><dt>Versión de reglas</dt><dd>{{ info.versionReglas }}</dd></div>
+          </dl>
+          <h3>Resultados por clasificación</h3>
+          <dl class="conteos">
+            @for (categoria of categorias; track categoria.codigo) {
+              <div>
+                <dt>{{ categoria.nombre }}</dt>
+                <dd>{{ info.conteos[categoria.codigo] }}</dd>
+              </div>
+            }
+          </dl>
+          <details class="hashes">
+            <summary>Metadatos técnicos de los archivos</summary>
+            <p>SHA-256 del archivo A: <code>{{ info.hashA }}</code></p>
+            <p>SHA-256 del archivo B: <code>{{ info.hashB }}</code></p>
+          </details>
+        }
+      </div>
+    </section>
+
+    <section aria-labelledby="titulo-listado" class="bloque">
+      <div class="listado-cabecera">
+        <h2 id="titulo-listado">Detalle de resultados</h2>
+        <div class="campo-filtro">
+          <label for="filtro-tipo">Filtrar por clasificación</label>
+          <select id="filtro-tipo" [value]="filtro() ?? ''" (change)="seleccionarFiltro($event)">
+            <option value="">Todos</option>
+            @for (categoria of categorias; track categoria.codigo) {
+              <option [value]="categoria.codigo">{{ categoria.nombre }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="estado-seccion" aria-live="polite" aria-atomic="true">
+        @if (estadoResultados() === 'cargando') {
+          <p role="status">Cargando resultados de esta página…</p>
+        } @else if (estadoResultados() === 'error') {
+          <div class="mensaje-error" role="alert">
+            <p>{{ errorResultados() }}</p>
+            <button type="button" (click)="recargarResultados()">Reintentar resultados</button>
+          </div>
+        } @else if (estadoResultados() === 'vacio') {
+          <p role="status" class="mensaje-vacio">No hay resultados para el filtro seleccionado.</p>
+        }
+      </div>
+
+      @if (estadoResultados() === 'exito') {
+        @if (paginaRespuesta(); as listado) {
+        <div class="tabla-contenedor" role="region" tabindex="0" aria-label="Tabla de resultados; desplazamiento horizontal disponible en pantallas pequeñas">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Tipo</th>
+                <th scope="col">Referencia</th>
+                <th scope="col">Archivo A: fila y valores</th>
+                <th scope="col">Archivo B: fila y valores</th>
+                <th scope="col">Campos diferentes / motivo</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (resultado of listado.items; track $index) {
+                <tr>
+                  <td><strong>{{ resultado.tipo }}</strong></td>
+                  <td>{{ resultado.referenciaEnvio ?? 'Sin referencia válida' }}</td>
+                  <td>
+                    @if (resultado.a; as a) {
+                      <dl class="datos-registro">
+                        <div><dt>Fila de resultado</dt><dd>{{ resultado.filaA ?? 'No aplica' }}</dd></div>
+                        <div><dt>Línea CSV</dt><dd>{{ a.numeroLinea }}</dd></div>
+                        <div><dt>Fecha</dt><dd>{{ mostrarValor(a.fechaRegistro) }}</dd></div>
+                        <div><dt>Unidades</dt><dd>{{ mostrarValor(a.unidades) }}</dd></div>
+                        <div><dt>Estado</dt><dd>{{ mostrarValor(a.estado) }}</dd></div>
+                        @if (a.codigoError !== undefined) {
+                          <div><dt>Error</dt><dd>{{ a.codigoError }}</dd></div>
+                        }
+                        @if (a.textoOriginal !== undefined) {
+                          <div><dt>Texto original</dt><dd><code class="texto-original">{{ a.textoOriginal }}</code></dd></div>
+                        }
+                      </dl>
+                    } @else {
+                      <span class="ausente">Sin registro A</span>
+                    }
+                  </td>
+                  <td>
+                    @if (resultado.b; as b) {
+                      <dl class="datos-registro">
+                        <div><dt>Fila de resultado</dt><dd>{{ resultado.filaB ?? 'No aplica' }}</dd></div>
+                        <div><dt>Línea CSV</dt><dd>{{ b.numeroLinea }}</dd></div>
+                        <div><dt>Fecha</dt><dd>{{ mostrarValor(b.fechaRegistro) }}</dd></div>
+                        <div><dt>Unidades</dt><dd>{{ mostrarValor(b.unidades) }}</dd></div>
+                        <div><dt>Estado</dt><dd>{{ mostrarValor(b.estado) }}</dd></div>
+                        @if (b.codigoError !== undefined) {
+                          <div><dt>Error</dt><dd>{{ b.codigoError }}</dd></div>
+                        }
+                        @if (b.textoOriginal !== undefined) {
+                          <div><dt>Texto original</dt><dd><code class="texto-original">{{ b.textoOriginal }}</code></dd></div>
+                        }
+                      </dl>
+                    } @else {
+                      <span class="ausente">Sin registro B</span>
+                    }
+                  </td>
+                  <td>
+                    @if (resultado.camposDiferentes; as diferencias) {
+                      @if (diferencias.length > 0) {
+                        <span class="subetiqueta">Campos diferentes</span>
+                        <ul class="lista-diferencias">
+                          @for (campo of diferencias; track $index) { <li>{{ campo }}</li> }
+                        </ul>
+                      }
+                    }
+                    @if (resultado.motivo !== null) {
+                      <span class="subetiqueta">Motivo</span>
+                      <p class="motivo">{{ resultado.motivo }}</p>
+                    }
+                    @if ((resultado.camposDiferentes?.length ?? 0) === 0 && resultado.motivo === null) {
+                      <span class="ausente">Sin información adicional</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        }
+      }
+
+      @if (estadoResultados() === 'exito' || estadoResultados() === 'vacio') {
+        <nav class="paginacion" aria-label="Paginación de resultados">
+          <p class="paginacion-resumen">
+            {{ paginaRespuesta()?.totalElementos ?? 0 }} resultados ·
+            @if ((paginaRespuesta()?.totalPaginas ?? 0) === 0) {
+              Sin páginas
+            } @else {
+              Página {{ paginaActual() + 1 }} de {{ paginaRespuesta()?.totalPaginas }}
+            }
+          </p>
+          <div class="paginacion-acciones">
+            <button type="button" (click)="anterior()" [disabled]="!puedeAnterior()" aria-label="Página anterior">Anterior</button>
+            <button type="button" (click)="siguiente()" [disabled]="!puedeSiguiente()" aria-label="Página siguiente">Siguiente</button>
+          </div>
+        </nav>
+      }
+    </section>
+  }
+</section>
