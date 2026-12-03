@@ -649,4 +649,181 @@ class PersistenciaConciliacionOracleIT {
             );
         }
     }
+
+
+    // E10.9 T14-R1 - CANDIDATO PARA AUDITORIA, NO EJECUTAR SIN AUTORIZACION.
+    // Reutiliza la configuracion Oracle IT protegida de E08 de ESTA misma clase.
+    // El esquema TEST debe estar vacio al comienzo; nunca se limpia con DML.
+    private boolean t14R1Iniciada;
+
+    private record HuellaSemanticaT14(
+            List<Object> cabecera,
+            List<List<Object>> registros,
+            List<List<Object>> resultados
+    ) {
+    }
+
+    @Test
+    @Transactional
+    @Rollback
+    void debeConservarSemanticaPersistidaIntegralAlRepetirArchivosT14R1() {
+        JdbcTemplate consulta = jdbc();
+        t14R1ExigirContextoTest(consulta);
+        t14R1Iniciada = true;
+        t14R1ExigirEsquemaVacio(consulta);
+
+        assertTrue(
+                TransactionSynchronizationManager.isActualTransactionActive(),
+                "T14-R1 requiere una transaccion Spring de prueba activa"
+        );
+
+        String etiqueta = identificadorUnico();
+        String nombreA = "t14r1_" + etiqueta + "_a.csv";
+        String nombreB = "t14r1_" + etiqueta + "_b.csv";
+        byte[] contenidoA = archivoACompleto();
+        byte[] contenidoB = archivoBCompleto();
+
+        ResumenConciliacionPersistida primera = servicio.ejecutar(
+                nombreA, contenidoA, nombreB, contenidoB
+        );
+        ResumenConciliacionPersistida segunda = servicio.ejecutar(
+                nombreA, contenidoA, nombreB, contenidoB
+        );
+
+        assertTrue(primera.id() > 0);
+        assertTrue(segunda.id() > 0);
+        assertNotEquals(primera.id(), segunda.id(), "IDs tecnicos deben diferir");
+        assertEquals(6, primera.filasA());
+        assertEquals(5, primera.filasB());
+        assertEquals(9, primera.totalResultados());
+        assertEquals(primera.filasA(), segunda.filasA());
+        assertEquals(primera.filasB(), segunda.filasB());
+        assertEquals(primera.totalResultados(), segunda.totalResultados());
+        assertEquals(primera.cantidadesPorTipo(), segunda.cantidadesPorTipo());
+        for (TipoResultado tipo : TipoResultado.values()) {
+            assertTrue(
+                    primera.cantidadesPorTipo().get(tipo) >= 1L,
+                    "Categoria ausente en fixture: " + tipo
+            );
+        }
+
+        HuellaSemanticaT14 huella1 = t14R1Leer(consulta, primera.id());
+        HuellaSemanticaT14 huella2 = t14R1Leer(consulta, segunda.id());
+
+        assertEquals(11, huella1.registros().size(), "Deben persistirse 6+5 registros");
+        assertEquals(9, huella1.resultados().size(), "Deben persistirse 9 resultados");
+        assertEquals(8L, huella1.resultados().stream()
+                .map(fila -> fila.get(0)).distinct().count(),
+                "Fixture debe contener ocho tipos diferentes");
+
+        assertEquals(nombreA, huella1.cabecera().get(0));
+        assertEquals(nombreB, huella1.cabecera().get(1));
+        assertEquals(MapeadorPersistencia.sha256(contenidoA), huella1.cabecera().get(2));
+        assertEquals(MapeadorPersistencia.sha256(contenidoB), huella1.cabecera().get(3));
+        assertEquals("C01-RN-1.0", huella1.cabecera().get(6));
+
+        // Comparacion directa y completa de registros/resultados persistidos,
+        // incluyendo null, multiplicidad y asociaciones logicas A/B.
+        // Cada SELECT impone orden estable por claves semanticas, nunca por IDs.
+        assertEquals(huella1.cabecera(), huella2.cabecera(),
+                "Metadatos semanticos o hashes diferentes");
+        assertEquals(huella1.registros(), huella2.registros(),
+                "Difieren registros persistidos, errores o valores nulos");
+        assertEquals(huella1.resultados(), huella2.resultados(),
+                "Difieren clasificaciones, asociaciones, campos o motivos");
+
+        // @Rollback revertira AMBAS ejecuciones. @AfterTransaction lo verifica
+        // fuera de la transaccion, sin DELETE/TRUNCATE/limpieza compensatoria.
+    }
+
+    private static void t14R1ExigirContextoTest(JdbcTemplate consulta) {
+        assertEquals("CONCILIAYC_TEST", consulta.queryForObject(
+                "SELECT SYS_CONTEXT('USERENV','SESSION_USER') FROM DUAL", String.class),
+                "DETENER: usuario distinto de CONCILIAYC_TEST");
+        assertEquals("FREEPDB1", consulta.queryForObject(
+                "SELECT SYS_CONTEXT('USERENV','CON_NAME') FROM DUAL", String.class),
+                "DETENER: PDB distinta de FREEPDB1");
+    }
+
+    private static void t14R1ExigirEsquemaVacio(JdbcTemplate consulta) {
+        for (String tabla : List.of("CONCILIACION", "REGISTRO", "RESULTADO")) {
+            // Lista blanca fija: tabla no procede de entrada externa.
+            assertEquals(0L, valor(consulta.queryForObject(
+                    "SELECT COUNT(*) FROM " + tabla, Long.class)),
+                    "DETENER: hay registros previos en " + tabla);
+        }
+    }
+
+    private static HuellaSemanticaT14 t14R1Leer(JdbcTemplate consulta, long id) {
+        List<Object> cabecera = consulta.queryForObject(
+                """
+                SELECT NOMBRE_A, NOMBRE_B, TRIM(HASH_A) AS HASH_A,
+                       TRIM(HASH_B) AS HASH_B, FILAS_A, FILAS_B, VERSION_REGLAS
+                FROM CONCILIACION WHERE ID = ?
+                """,
+                (rs, n) -> java.util.Arrays.<Object>asList(
+                        rs.getString("NOMBRE_A"), rs.getString("NOMBRE_B"),
+                        rs.getString("HASH_A"), rs.getString("HASH_B"),
+                        rs.getObject("FILAS_A"), rs.getObject("FILAS_B"),
+                        rs.getString("VERSION_REGLAS")
+                ), id);
+        assertNotNull(cabecera);
+
+        List<List<Object>> registros = consulta.query(
+                """
+                SELECT FUENTE, NUMERO_LINEA, TEXTO_ORIGINAL, REFERENCIA_ENVIO,
+                       TO_CHAR(FECHA_REGISTRO, 'YYYY-MM-DD HH24:MI:SS') AS FECHA_CANONICA,
+                       UNIDADES, ESTADO, VALIDO, ERROR_CODIGO
+                FROM REGISTRO WHERE CONCILIACION_ID = ?
+                ORDER BY FUENTE, NUMERO_LINEA
+                """,
+                (rs, n) -> java.util.Arrays.<Object>asList(
+                        rs.getString("FUENTE"), rs.getObject("NUMERO_LINEA"),
+                        rs.getString("TEXTO_ORIGINAL"), rs.getString("REFERENCIA_ENVIO"),
+                        rs.getString("FECHA_CANONICA"), rs.getObject("UNIDADES"),
+                        rs.getString("ESTADO"), rs.getString("VALIDO"),
+                        rs.getString("ERROR_CODIGO")
+                ), id);
+
+        List<List<Object>> resultados = consulta.query(
+                """
+                SELECT R.TIPO, R.CAMPOS_DIF, R.MOTIVO,
+                       A.FUENTE AS FUENTE_A, A.NUMERO_LINEA AS LINEA_A,
+                       A.REFERENCIA_ENVIO AS REFERENCIA_A,
+                       B.FUENTE AS FUENTE_B, B.NUMERO_LINEA AS LINEA_B,
+                       B.REFERENCIA_ENVIO AS REFERENCIA_B
+                FROM RESULTADO R
+                LEFT JOIN REGISTRO A ON A.ID = R.REGISTRO_A_ID
+                LEFT JOIN REGISTRO B ON B.ID = R.REGISTRO_B_ID
+                WHERE R.CONCILIACION_ID = ?
+                ORDER BY
+                    R.TIPO, R.CAMPOS_DIF, R.MOTIVO,
+                    A.FUENTE, A.NUMERO_LINEA, A.REFERENCIA_ENVIO,
+                    B.FUENTE, B.NUMERO_LINEA, B.REFERENCIA_ENVIO
+                """,
+                (rs, n) -> java.util.Arrays.<Object>asList(
+                        rs.getString("TIPO"), rs.getString("CAMPOS_DIF"),
+                        rs.getString("MOTIVO"),
+                        rs.getString("FUENTE_A"), rs.getObject("LINEA_A"),
+                        rs.getString("REFERENCIA_A"),
+                        rs.getString("FUENTE_B"), rs.getObject("LINEA_B"),
+                        rs.getString("REFERENCIA_B")
+                ), id);
+
+        return new HuellaSemanticaT14(cabecera, registros, resultados);
+    }
+
+    @org.springframework.test.context.transaction.AfterTransaction
+    void t14R1VerificarRollbackSinResiduos() {
+        if (!t14R1Iniciada) {
+            return; // No altera ni evalua los otros tests historicos de E08.
+        }
+        assertFalse(TransactionSynchronizationManager.isActualTransactionActive(),
+                "POSTCHECK debe ser externo a la transaccion JUnit");
+        JdbcTemplate consulta = jdbc();
+        t14R1ExigirContextoTest(consulta);
+        t14R1ExigirEsquemaVacio(consulta);
+    }
+
+
 }

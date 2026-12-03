@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,6 +13,8 @@ import { Router, RouterLink } from '@angular/router';
 import {
   ConciliacionApiService,
   interpretarErrorApi,
+  idDesdeLocation,
+  resolverIdCreacion,
 } from '../../core/api/conciliacion-api.service';
 import type { CrearConciliacionResponse } from '../../core/api/conciliacion.models';
 
@@ -24,6 +26,7 @@ type EstadoCarga =
   | 'lista'
   | 'enviando'
   | 'error'
+  | 'incierto'
   | 'exito';
 
 const MAX_ARCHIVO_BYTES = 1_048_576;
@@ -45,10 +48,12 @@ export class CargarArchivos {
   readonly archivoB = signal<File | null>(null);
   readonly enviando = signal(false);
   readonly creacionConfirmada = signal(false);
+  readonly resultadoIncierto = signal(false);
   readonly navegando = signal(false);
   readonly errorEnvio = signal<string | null>(null);
   readonly errorNavegacion = signal(false);
-  readonly idCreado = signal<number | null>(null);
+  readonly idCreado = signal<string | null>(null);
+  readonly envioBloqueado = computed(() => this.creacionConfirmada() || this.resultadoIncierto());
 
   readonly errorArchivoA = computed(() => this.validarArchivo(this.archivoA()));
   readonly errorArchivoB = computed(() => this.validarArchivo(this.archivoB()));
@@ -59,10 +64,11 @@ export class CargarArchivos {
     this.errorArchivoA() === null &&
     this.errorArchivoB() === null &&
     !this.enviando() &&
-    !this.creacionConfirmada(),
+    !this.envioBloqueado(),
   );
 
   readonly estadoPantalla = computed<EstadoCarga>(() => {
+    if (this.resultadoIncierto()) return 'incierto';
     if (this.creacionConfirmada()) return 'exito';
     if (this.enviando()) return 'enviando';
     if (this.errorEnvio() !== null) return 'error';
@@ -77,6 +83,7 @@ export class CargarArchivos {
   readonly mensajeEstado = computed(() => {
     if (this.enviando()) return 'Enviando archivos para conciliación.';
     if (this.navegando()) return 'Conciliación creada. Abriendo resultados.';
+    if (this.resultadoIncierto()) return 'Resultado de creación incierto; envío bloqueado.';
     if (this.creacionConfirmada()) return 'Creación confirmada por el servidor.';
     if (this.estadoPantalla() === 'lista') return 'Archivos listos para conciliar.';
     if (this.estadoPantalla() === 'parcial') return 'Seleccione el archivo restante.';
@@ -85,7 +92,7 @@ export class CargarArchivos {
   });
 
   seleccionarArchivo(lado: LadoArchivo, evento: Event): void {
-    if (this.enviando() || this.creacionConfirmada()) return;
+    if (this.enviando() || this.envioBloqueado()) return;
 
     const entrada = evento.target;
     if (!(entrada instanceof HTMLInputElement)) return;
@@ -136,15 +143,27 @@ export class CargarArchivos {
     return null;
   }
 
-  private procesarRespuesta(respuesta: CrearConciliacionResponse): void {
-    // Un HTTP exitoso puede haber creado la conciliacion: no habilitar otro POST.
-    this.creacionConfirmada.set(true);
+  private procesarRespuesta(respuesta: HttpResponse<CrearConciliacionResponse>): void {
     this.enviando.set(false);
+    if (respuesta.status !== 201) {
+      this.registrarResultadoIncierto(null);
+      return;
+    }
+    // Un cuerpo ausente o sin ID no permite interpretar el DTO; Location aún
+    // puede identificar el recurso para consulta manual, no para reenviar.
+    const cuerpo: unknown = respuesta.body;
+    if (cuerpo === null || typeof cuerpo !== 'object' || Array.isArray(cuerpo) ||
+        !Object.hasOwn(cuerpo, 'id')) {
+      this.registrarResultadoIncierto(idDesdeLocation(respuesta.headers));
+      return;
+    }
 
-    const id = respuesta?.id;
-    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+    // HTTP 201 confirma creación; un ID no fiable nunca habilita otro POST.
+    this.creacionConfirmada.set(true);
+    const id = resolverIdCreacion(respuesta);
+    if (id === null) {
       this.errorEnvio.set(
-        'El servidor confirmó la creación, pero devolvió un identificador no válido. ' +
+        'El servidor confirmó la creación, pero no devolvió un identificador fiable. ' +
         'No vuelva a enviar los archivos: podría crear otra conciliación.',
       );
       return;
@@ -175,9 +194,24 @@ export class CargarArchivos {
   }
 
   private procesarError(error: unknown): void {
-    // No existe creacion confirmada; nunca se reintenta automaticamente.
     this.enviando.set(false);
+    // HttpClient puede emitir un error de interpretación conservando el 2xx.
+    // No confundir esa rama con un rechazo contractual ni reenviar el POST.
+    if (error instanceof HttpErrorResponse && error.status >= 200 && error.status < 300) {
+      this.registrarResultadoIncierto(error.status === 201 ? idDesdeLocation(error.headers) : null);
+      return;
+    }
     this.errorEnvio.set(this.obtenerMensajeError(error));
+  }
+
+  private registrarResultadoIncierto(id: string | null): void {
+    this.resultadoIncierto.set(true);
+    this.idCreado.set(id);
+    this.errorEnvio.set(
+      'El servidor indicó éxito, pero no se pudo interpretar o confirmar la respuesta contractual. ' +
+      'No vuelva a enviar los archivos: podría crear otra conciliación.' +
+      (id === null ? '' : ' Puede consultar el identificador recibido mediante el enlace.'),
+    );
   }
 
   private obtenerMensajeError(error: unknown): string {

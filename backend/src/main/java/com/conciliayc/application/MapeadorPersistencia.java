@@ -7,7 +7,6 @@ import com.conciliayc.persistence.entity.ConciliacionEntity;
 import com.conciliayc.persistence.entity.RegistroEntity;
 import com.conciliayc.persistence.entity.ResultadoEntity;
 
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;

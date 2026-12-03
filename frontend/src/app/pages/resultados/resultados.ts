@@ -71,10 +71,18 @@ export class Resultados {
   readonly paginaActual = signal(0);
   readonly tamanio = TAMANIO_PAGINA;
 
+  readonly paginaFueraDeRango = computed(() => {
+    const respuesta = this.paginaRespuesta();
+    return this.estadoResultados() === 'vacio' && respuesta !== null &&
+      respuesta.totalElementos > 0 && respuesta.totalPaginas > 0 &&
+      respuesta.pagina >= respuesta.totalPaginas;
+  });
+
   readonly puedeAnterior = computed(() => {
     const respuesta = this.paginaRespuesta();
     return (this.estadoResultados() === 'exito' || this.estadoResultados() === 'vacio') &&
-      respuesta !== null && respuesta.totalPaginas > 1 && this.paginaActual() > 0;
+      respuesta !== null && (this.paginaFueraDeRango() ||
+        (respuesta.totalPaginas > 1 && this.paginaActual() > 0));
   });
   readonly puedeSiguiente = computed(() => {
     const respuesta = this.paginaRespuesta();
@@ -204,7 +212,13 @@ export class Resultados {
 
   anterior(): void {
     if (!this.puedeAnterior()) return;
-    this.paginaActual.update((pagina) => pagina - 1);
+    const respuesta = this.paginaRespuesta();
+    if (this.paginaFueraDeRango() && respuesta !== null) {
+      // Recuperación explícita del usuario; no disparar consultas desde computed.
+      this.paginaActual.set(respuesta.totalPaginas - 1);
+    } else {
+      this.paginaActual.update((pagina) => pagina - 1);
+    }
     this.recargarResultados();
   }
 

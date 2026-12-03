@@ -24,6 +24,7 @@ public class ServicioConsultaConciliacion {
 
     private static final int TAMANIO_PREDETERMINADO = 20;
     private static final int TAMANIO_MAXIMO = 100;
+    private static final long MAXIMO_RESULTADOS_CONTRACTUAL = 2_000L;
 
     private final ConciliacionJpaRepository conciliacionRepository;
     private final ResultadoJpaRepository resultadoRepository;
@@ -115,6 +116,14 @@ public class ServicioConsultaConciliacion {
             throw noEncontrada(id);
         }
 
+        long desplazamiento = (long) paginaSolicitada * tamanioSolicitado;
+        if (desplazamiento > Integer.MAX_VALUE) {
+            return consultarPaginaExtrema(
+                    id, tipo, paginaSolicitada, tamanioSolicitado,
+                    desplazamiento
+            );
+        }
+
         String codigoTipo = tipo == null ? null : tipo.name();
 
         Page<Object[]> paginaJPA =
@@ -140,6 +149,51 @@ public class ServicioConsultaConciliacion {
                 tamanioSolicitado,
                 paginaJPA.getTotalElements(),
                 paginaJPA.getTotalPages()
+        );
+    }
+
+    private PaginaResultadosLectura consultarPaginaExtrema(
+            long id,
+            TipoResultado tipo,
+            int pagina,
+            int tamanio,
+            long desplazamiento
+    ) {
+        EnumMap<TipoResultado, Long> conteos =
+                new EnumMap<>(TipoResultado.class);
+        long totalGeneral = 0L;
+
+        for (Object[] fila : resultadoRepository.contarPorTipo(id)) {
+            if (fila == null || fila.length != 2
+                    || !(fila[0] instanceof String codigo)
+                    || !(fila[1] instanceof Long cantidad)
+                    || cantidad <= 0L
+                    || cantidad > MAXIMO_RESULTADOS_CONTRACTUAL) {
+                throw new IllegalStateException("Conteo JPA inesperado");
+            }
+
+            TipoResultado categoria;
+            try {
+                categoria = TipoResultado.valueOf(codigo);
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalStateException("Categoria JPA inesperada", ex);
+            }
+            if (conteos.putIfAbsent(categoria, cantidad) != null) {
+                throw new IllegalStateException("Categoria JPA duplicada");
+            }
+            totalGeneral = Math.addExact(totalGeneral, cantidad);
+            if (totalGeneral > MAXIMO_RESULTADOS_CONTRACTUAL) {
+                throw new IllegalStateException("Conteo excede el limite contractual");
+            }
+        }
+
+        long total = tipo == null ? totalGeneral : conteos.getOrDefault(tipo, 0L);
+        if (desplazamiento < total) {
+            throw new IllegalStateException("Desplazamiento no representable con resultados");
+        }
+        long paginas = total / tamanio + (total % tamanio == 0 ? 0 : 1);
+        return new PaginaResultadosLectura(
+                List.of(), pagina, tamanio, total, Math.toIntExact(paginas)
         );
     }
 

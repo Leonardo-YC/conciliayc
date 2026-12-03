@@ -79,7 +79,11 @@
             <button type="button" (click)="recargarResultados()">Reintentar resultados</button>
           </div>
         } @else if (estadoResultados() === 'vacio') {
-          <p role="status" class="mensaje-vacio">No hay resultados para el filtro seleccionado.</p>
+          @if (paginaFueraDeRango()) {
+            <p role="status" class="mensaje-vacio">La página solicitada está fuera de rango. Puede ir a la última página disponible.</p>
+          } @else {
+            <p role="status" class="mensaje-vacio">No hay resultados para el filtro seleccionado.</p>
+          }
         }
       </div>
 
@@ -109,11 +113,11 @@
                         <div><dt>Fecha</dt><dd>{{ mostrarValor(a.fechaRegistro) }}</dd></div>
                         <div><dt>Unidades</dt><dd>{{ mostrarValor(a.unidades) }}</dd></div>
                         <div><dt>Estado</dt><dd>{{ mostrarValor(a.estado) }}</dd></div>
-                        @if (a.codigoError !== undefined) {
+                        @if (a.codigoError !== undefined && a.codigoError !== null) {
                           <div><dt>Error</dt><dd>{{ a.codigoError }}</dd></div>
                         }
-                        @if (a.textoOriginal !== undefined) {
-                          <div><dt>Texto original</dt><dd><code class="texto-original">{{ a.textoOriginal }}</code></dd></div>
+                        @if (a.textoOriginal !== undefined && a.textoOriginal !== null) {
+                          <div><dt>Fragmento del texto original (máximo 160 puntos de código Unicode)</dt><dd><code class="texto-original">{{ a.textoOriginal }}</code></dd></div>
                         }
                       </dl>
                     } @else {
@@ -128,11 +132,11 @@
                         <div><dt>Fecha</dt><dd>{{ mostrarValor(b.fechaRegistro) }}</dd></div>
                         <div><dt>Unidades</dt><dd>{{ mostrarValor(b.unidades) }}</dd></div>
                         <div><dt>Estado</dt><dd>{{ mostrarValor(b.estado) }}</dd></div>
-                        @if (b.codigoError !== undefined) {
+                        @if (b.codigoError !== undefined && b.codigoError !== null) {
                           <div><dt>Error</dt><dd>{{ b.codigoError }}</dd></div>
                         }
-                        @if (b.textoOriginal !== undefined) {
-                          <div><dt>Texto original</dt><dd><code class="texto-original">{{ b.textoOriginal }}</code></dd></div>
+                        @if (b.textoOriginal !== undefined && b.textoOriginal !== null) {
+                          <div><dt>Fragmento del texto original (máximo 160 puntos de código Unicode)</dt><dd><code class="texto-original">{{ b.textoOriginal }}</code></dd></div>
                         }
                       </dl>
                     } @else {
@@ -170,12 +174,14 @@
             {{ paginaRespuesta()?.totalElementos ?? 0 }} resultados ·
             @if ((paginaRespuesta()?.totalPaginas ?? 0) === 0) {
               Sin páginas
+            } @else if (paginaFueraDeRango()) {
+              Página solicitada {{ paginaActual() + 1 }} fuera de rango · {{ paginaRespuesta()?.totalPaginas }} páginas disponibles
             } @else {
               Página {{ paginaActual() + 1 }} de {{ paginaRespuesta()?.totalPaginas }}
             }
           </p>
           <div class="paginacion-acciones">
-            <button type="button" (click)="anterior()" [disabled]="!puedeAnterior()" aria-label="Página anterior">Anterior</button>
+            <button type="button" (click)="anterior()" [disabled]="!puedeAnterior()" [attr.aria-label]="paginaFueraDeRango() ? 'Ir a la última página disponible' : 'Página anterior'">{{ paginaFueraDeRango() ? 'Última página disponible' : 'Anterior' }}</button>
             <button type="button" (click)="siguiente()" [disabled]="!puedeSiguiente()" aria-label="Página siguiente">Siguiente</button>
           </div>
         </nav>

@@ -18,7 +18,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -100,7 +99,6 @@ class ServicioConciliacionTest {
         );
     }
 
-    @SuppressWarnings("unchecked")
     private void simularIdentidadesOracle(
             AtomicReference<ConciliacionEntity> conciliacionCapturada,
             AtomicReference<List<RegistroEntity>> registrosCapturados,

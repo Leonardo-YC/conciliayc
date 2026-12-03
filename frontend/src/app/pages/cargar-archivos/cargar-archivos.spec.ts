@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpBackend, HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
@@ -6,6 +6,7 @@ import {
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { vi } from 'vitest';
+import { throwError } from 'rxjs';
 
 import { API_BASE_URL } from '../../core/api/api-config';
 import type { CrearConciliacionResponse } from '../../core/api/conciliacion.models';
@@ -206,7 +207,7 @@ describe('CargarArchivos P1 - E09.5', () => {
       status: 201, statusText: 'Created',
     });
     fixture.detectChanges();
-    expect(navegar).toHaveBeenCalledWith(['/conciliaciones', 41]);
+    expect(navegar).toHaveBeenCalledWith(['/conciliaciones', '41']);
     expect(componente.creacionConfirmada()).toBe(true);
     expect(componente.navegando()).toBe(true);
     expect(componente.puedeEnviar()).toBe(false);
@@ -315,7 +316,7 @@ describe('CargarArchivos P1 - E09.5', () => {
       await Promise.resolve();
       fixture.detectChanges();
 
-      expect(componente.idCreado()).toBe(77);
+      expect(componente.idCreado()).toBe('77');
       expect(componente.creacionConfirmada()).toBe(true);
       expect(componente.errorNavegacion()).toBe(true);
       expect(componente.puedeEnviar()).toBe(false);
@@ -326,5 +327,123 @@ describe('CargarArchivos P1 - E09.5', () => {
       enviar();
       httpMock.expectNone(urlCreacion);
     }
+  });
+  it('REV-E09-P1-01 navega con el Long textual exacto de Location y bloquea otro POST', () => {
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const id = '9223372036854775807';
+    seleccionarAmbos();
+    enviar();
+    httpMock.expectOne(urlCreacion).flush(crearRespuesta(Number(id)), {
+      status: 201, statusText: 'Created', headers: { Location: '/api/v1/conciliaciones/' + id },
+    });
+    expect(navegar).toHaveBeenCalledWith(['/conciliaciones', id]);
+    expect(componente.idCreado()).toBe(id);
+    expect(componente.creacionConfirmada()).toBe(true);
+    expect(componente.resultadoIncierto()).toBe(false);
+    enviar();
+    httpMock.expectNone(urlCreacion);
+  });
+
+  it('REV-E09-P1-02 no navega ni reenvia con Location contradictoria o no contractual', () => {
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    for (const [indice, location] of ['/api/v1/conciliaciones/42', 'https://externo.invalid/41'].entries()) {
+      if (indice > 0) { fixture.destroy(); crearComponente(); }
+      seleccionarAmbos();
+      enviar();
+      httpMock.expectOne(urlCreacion).flush(crearRespuesta(41), {
+        status: 201, statusText: 'Created', headers: { Location: location },
+      });
+      fixture.detectChanges();
+      expect(componente.creacionConfirmada()).toBe(true);
+      expect(componente.idCreado()).toBeNull();
+      expect(componente.puedeEnviar()).toBe(false);
+      expect(fixture.nativeElement.querySelector('.carga__recuperacion a')).toBeNull();
+      enviar();
+      httpMock.expectNone(urlCreacion);
+    }
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('REV-E09-P1-03 bloquea un HttpErrorResponse 201 de interpretacion y solo ofrece recuperacion fiable', () => {
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    // Inyectar el error en el límite del transporte: P1 y el servicio real
+    // reciben un HttpErrorResponse, sin usar flush textual como falso error JSON.
+    const transporte = vi.spyOn(TestBed.inject(HttpBackend), 'handle');
+    const id = '9007199254740993';
+    const variantes = [
+      { status: 201, location: '/api/v1/conciliaciones/' + id, esperado: id },
+      { status: 201, location: 'https://externo.invalid/41', esperado: null },
+      { status: 201, location: null, esperado: null },
+      { status: 200, location: '/api/v1/conciliaciones/' + id, esperado: null },
+      { status: 299, location: null, esperado: null },
+    ];
+    for (const [indice, variante] of variantes.entries()) {
+      if (indice > 0) { fixture.destroy(); crearComponente(); }
+      const error = new HttpErrorResponse({
+        status: variante.status, statusText: 'Respuesta 2xx no interpretable',
+        url: urlCreacion,
+        headers: variante.location === null ? new HttpHeaders() : new HttpHeaders({ Location: variante.location }),
+        error: { error: new SyntaxError('JSON inválido'), text: '{' },
+      });
+      expect(error.ok).toBe(false);
+      expect(error.status).toBe(variante.status);
+      transporte.mockReturnValue(throwError(() => error));
+      seleccionarAmbos();
+      enviar();
+      const llamadas = transporte.mock.calls.length;
+      expect(llamadas).toBe(indice + 1);
+      expect(transporte.mock.calls[llamadas - 1][0].method).toBe('POST');
+      expect(transporte.mock.calls[llamadas - 1][0].url).toBe(urlCreacion);
+      expect(componente.resultadoIncierto()).toBe(true);
+      expect(componente.creacionConfirmada()).toBe(false);
+      expect(componente.estadoPantalla()).toBe('incierto');
+      expect(componente.idCreado()).toBe(variante.esperado);
+      expect(componente.enviando()).toBe(false);
+      expect(componente.puedeEnviar()).toBe(false);
+      expect(componente.errorEnvio()).toContain('No vuelva a enviar');
+      const raiz = fixture.nativeElement as HTMLElement;
+      expect((raiz.querySelector('#archivo-a') as HTMLInputElement).disabled).toBe(true);
+      expect((raiz.querySelector('#archivo-b') as HTMLInputElement).disabled).toBe(true);
+      const enlace = raiz.querySelector('.carga__recuperacion a');
+      if (variante.esperado === null) expect(enlace).toBeNull();
+      else expect(enlace?.getAttribute('href')).toBe('/conciliaciones/' + variante.esperado);
+      enviar();
+      expect(transporte.mock.calls.length).toBe(llamadas);
+      httpMock.expectNone(urlCreacion);
+    }
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('REV-E09-P1-04 bloquea 201 sin cuerpo y ofrece consulta manual por Location fiable', () => {
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    seleccionarAmbos();
+    enviar();
+    httpMock.expectOne(urlCreacion).flush(null, {
+      status: 201, statusText: 'Created', headers: { Location: '/api/v1/conciliaciones/41' },
+    });
+    fixture.detectChanges();
+    expect(componente.resultadoIncierto()).toBe(true);
+    expect(componente.creacionConfirmada()).toBe(false);
+    expect(componente.idCreado()).toBe('41');
+    expect(componente.puedeEnviar()).toBe(false);
+    expect(navegar).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.carga__recuperacion a')?.getAttribute('href'))
+      .toBe('/conciliaciones/41');
+    enviar();
+    httpMock.expectNone(urlCreacion);
+  });
+
+  it('REV-E09-P1-05 bloquea un 2xx distinto de 201 incluso con cuerpo JSON interpretable', () => {
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    seleccionarAmbos();
+    enviar();
+    httpMock.expectOne(urlCreacion).flush(crearRespuesta(41), { status: 200, statusText: 'OK' });
+    expect(componente.resultadoIncierto()).toBe(true);
+    expect(componente.creacionConfirmada()).toBe(false);
+    expect(componente.idCreado()).toBeNull();
+    expect(componente.puedeEnviar()).toBe(false);
+    expect(navegar).not.toHaveBeenCalled();
+    enviar();
+    httpMock.expectNone(urlCreacion);
   });
 });

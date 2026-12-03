@@ -10,7 +10,7 @@
       <div class="carga__campo">
         <label for="archivo-a">Archivo A — reporte interno</label>
         <input id="archivo-a" type="file" accept=".csv,text/csv"
-               [disabled]="enviando() || creacionConfirmada()"
+               [disabled]="enviando() || envioBloqueado()"
                [attr.aria-invalid]="errorArchivoA() ? 'true' : null"
                aria-describedby="ayuda-a error-a"
                (change)="seleccionarArchivo('A', $event)" />
@@ -24,7 +24,7 @@
       <div class="carga__campo">
         <label for="archivo-b">Archivo B — reporte del operador</label>
         <input id="archivo-b" type="file" accept=".csv,text/csv"
-               [disabled]="enviando() || creacionConfirmada()"
+               [disabled]="enviando() || envioBloqueado()"
                [attr.aria-invalid]="errorArchivoB() ? 'true' : null"
                aria-describedby="ayuda-b error-b"
                (change)="seleccionarArchivo('B', $event)" />
@@ -49,9 +49,9 @@
       <p class="carga__error-general" role="alert">{{ mensaje }}</p>
     }
 
-    @if (errorNavegacion() && idCreado() !== null) {
+    @if ((errorNavegacion() || resultadoIncierto()) && idCreado() !== null) {
       <p class="carga__recuperacion">
-        <a [routerLink]="['/conciliaciones', idCreado()]">Ir a los resultados creados</a>
+        <a [routerLink]="['/conciliaciones', idCreado()]">{{ resultadoIncierto() ? 'Consultar los resultados indicados' : 'Ir a los resultados creados' }}</a>
       </p>
     }
 

@@ -1,4 +1,4 @@
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
@@ -10,7 +10,7 @@ import type {
   DetalleConciliacionResponse,
   PaginaResultadosResponse,
 } from './conciliacion.models';
-import { ConciliacionApiService, interpretarErrorApi } from './conciliacion-api.service';
+import { ConciliacionApiService, idDesdeLocation, interpretarErrorApi, resolverIdCreacion } from './conciliacion-api.service';
 
 describe('ConciliacionApiService', () => {
   const baseUrl = 'http://api.test.invalid/api/v1';
@@ -56,7 +56,8 @@ describe('ConciliacionApiService', () => {
     let respuestaRecibida = false;
 
     servicio.crearConciliacion(archivoA, archivoB).subscribe((resultado) => {
-      expect(resultado.id).toBe(1);
+      expect(resultado.body?.id).toBe(1);
+      expect(resultado.status).toBe(201);
       respuestaRecibida = true;
     });
 
@@ -217,5 +218,76 @@ describe('ConciliacionApiService', () => {
       error: { codigo: 'ERROR', mensaje: 'Incompleto', detalles: null },
     });
     expect(interpretarErrorApi(incompleto)).toBeNull();
+  });
+  it('REV-E09-API-01 conserva Location y cuerpo sin cambiar el POST multipart', () => {
+    const location = '/api/v1/conciliaciones/9223372036854775807';
+    const respuesta: CrearConciliacionResponse = {
+      id: Number('9223372036854775807'), versionReglas: 'C01-RN-1.0',
+      filasA: 1, filasB: 1, totalResultados: 1, conteos: conteosVacios,
+    };
+    let recibido: string | null = null;
+    servicio.crearConciliacion(new File(['A'], 'a.csv'), new File(['B'], 'b.csv'))
+      .subscribe((r) => {
+        expect(r.body).toEqual(respuesta);
+        expect(r.headers.get('Location')).toBe(location);
+        recibido = resolverIdCreacion(r);
+      });
+    httpMock.expectOne(`${baseUrl}/conciliaciones`).flush(respuesta, {
+      status: 201, statusText: 'Created', headers: { Location: location },
+    });
+    expect(recibido).toBe('9223372036854775807');
+  });
+
+  it('REV-E09-API-02 valida Location relativa unica y decimal canonico dentro de Long', () => {
+    const prefijo = '/api/v1/conciliaciones/';
+    for (const id of ['1', '9007199254740993', '9223372036854775807']) {
+      expect(idDesdeLocation(new HttpHeaders({ Location: prefijo + id }))).toBe(id);
+    }
+    for (const location of [
+      '', 'https://externo.invalid' + prefijo + '1', '//externo.invalid' + prefijo + '1',
+      '/conciliaciones/1', prefijo + '01', prefijo + '0', prefijo + '-1',
+      prefijo + '+1', prefijo + '1.5', prefijo + '1e3', prefijo + '9223372036854775808',
+      prefijo + '1?x=2', prefijo + '1#x', prefijo + '%31', prefijo + '1/',
+      prefijo + '1\n', prefijo + '1 ', prefijo + '1, ' + prefijo + '2',
+      '/api/v1/conciliaciones/../conciliaciones/1',
+    ]) {
+      expect(idDesdeLocation(new HttpHeaders({ Location: location }))).toBeNull();
+    }
+    expect(idDesdeLocation(new HttpHeaders())).toBeNull();
+    expect(idDesdeLocation(new HttpHeaders({ Location: [prefijo + '1', prefijo + '1'] }))).toBeNull();
+  });
+
+  it('REV-E09-API-03 bloquea contradicciones cuerpo Location y conserva fallback seguro sin cabecera', () => {
+    const resolver = (id: number, location?: string, status = 201) => resolverIdCreacion(
+      new HttpResponse<CrearConciliacionResponse>({
+        status, body: { id, versionReglas: 'C01-RN-1.0', filasA: 1, filasB: 1,
+          totalResultados: 1, conteos: conteosVacios },
+        headers: location === undefined ? new HttpHeaders() : new HttpHeaders({ Location: location }),
+      }),
+    );
+    const prefijo = '/api/v1/conciliaciones/';
+    expect(resolver(41)).toBe('41');
+    expect(resolver(41, prefijo + '41')).toBe('41');
+    expect(resolver(41, prefijo + '42')).toBeNull();
+    expect(resolver(41, 'https://externo.invalid/41')).toBeNull();
+    expect(resolver(Number('9007199254740993'), prefijo + '9007199254740993')).toBe('9007199254740993');
+    expect(resolver(Number('9007199254740993'), prefijo + '9007199254740994')).toBeNull();
+    expect(resolver(Number('9007199254740993'))).toBeNull();
+    expect(resolver(41, prefijo + '41', 200)).toBeNull();
+  });
+
+  it('REV-E09-API-04 admite pagina Integer.MAX_VALUE con metadatos positivos fuera de rango', () => {
+    const respuesta: PaginaResultadosResponse = {
+      items: [], pagina: 2147483647, tamanio: 100, totalElementos: 4, totalPaginas: 1,
+    };
+    let recibido: PaginaResultadosResponse | undefined;
+    servicio.obtenerResultados('41', { estado: 'INVALIDO_A', pagina: 2147483647, tamanio: 100 })
+      .subscribe((r) => { recibido = r; });
+    const solicitud = httpMock.expectOne((r) => r.url === `${baseUrl}/conciliaciones/41/resultados`);
+    expect(solicitud.request.params.get('pagina')).toBe('2147483647');
+    expect(solicitud.request.params.get('tamanio')).toBe('100');
+    expect(solicitud.request.params.get('estado')).toBe('INVALIDO_A');
+    solicitud.flush(respuesta);
+    expect(recibido).toEqual(respuesta);
   });
 });

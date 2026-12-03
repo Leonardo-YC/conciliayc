@@ -366,4 +366,126 @@ describe('Resultados P2 - E09.6', () => {
     await router.navigateByUrl('/');
     expect(router.url).toBe('/');
   });
+  it('REV-E09-P2-01 presenta los cinco escenarios OBS-B2-01 sin perder Unicode ni interpretar HTML', async () => {
+    await navegar('41');
+    const prefijo = 'obs_sintetico<img src=x onerror=alert(1)>';
+    const original512 = prefijo + 'X'.repeat(159 - prefijo.length) + '🚀' + 'Z'.repeat(352);
+    const fragmento = Array.from(original512).slice(0, 160).join('');
+    const fechaInvalida = 'ENV-0001,2026-02-30,1,ENTREGADO';
+    expect(Array.from(original512).length).toBe(512);
+    expect(Array.from(fragmento).length).toBe(160);
+    expect(fragmento.length).toBe(161);
+    expect(fragmento.endsWith('🚀')).toBe(true);
+    // Fixture de consumidor, no respuesta capturada ni prueba de persistencia.
+    const invalido = (linea: number, codigoError: string, textoOriginal?: string): ResultadoConciliacionResponse => ({
+      tipo: 'INVALIDO_A', referenciaEnvio: null, filaA: linea, filaB: null,
+      camposDiferentes: null, b: null, motivo: null,
+      a: { numeroLinea: linea, fechaRegistro: null, unidades: null, estado: null, codigoError,
+        ...(textoOriginal === undefined ? {} : { textoOriginal }) },
+    });
+    const valido = fila('COINCIDENTE', { filaA: 2, filaB: 2,
+      a: { numeroLinea: 2, fechaRegistro: '2026-10-01', unidades: 1, estado: 'ENTREGADO' },
+      b: { numeroLinea: 2, fechaRegistro: '2026-10-01', unidades: 1, estado: 'ENTREGADO' } });
+    const items = [valido, invalido(3, 'NUMERO_COLUMNAS'), invalido(4, 'NUMERO_COLUMNAS', fragmento),
+      invalido(5, 'LONGITUD_LINEA'), invalido(6, 'FECHA_INVALIDA', fechaInvalida)];
+    const info = { ...detalle(), filasA: 5, filasB: 1, totalResultados: 5,
+      conteos: { ...vacios, COINCIDENTE: 1, INVALIDO_A: 4 } };
+    responderInicial('41', info, pagina(items));
+    const filas = Array.from(dom().querySelectorAll<HTMLTableRowElement>('tbody tr'));
+    expect(filas.length).toBe(5);
+    const valor = (celda: Element, etiqueta: string) => Array.from(celda.querySelectorAll('dt'))
+      .find((dt) => dt.textContent?.trim() === etiqueta)?.nextElementSibling?.textContent;
+    const celdaA = (i: number) => filas[i].cells[2];
+    for (const registro of [valido.a!, valido.b!]) {
+      expect(Object.hasOwn(registro, 'codigoError')).toBe(false);
+      expect(Object.hasOwn(registro, 'textoOriginal')).toBe(false);
+    }
+    expect(valor(celdaA(0), 'Error')).toBeUndefined();
+    expect(valor(filas[0].cells[3], 'Error')).toBeUndefined();
+    expect(filas[0].querySelector('.texto-original')).toBeNull();
+    const codigos = ['NUMERO_COLUMNAS', 'NUMERO_COLUMNAS', 'LONGITUD_LINEA', 'FECHA_INVALIDA'];
+    for (let i = 1; i < filas.length; i++) {
+      expect(valor(celdaA(i), 'Línea CSV')).toBe(String(i + 2));
+      expect(valor(celdaA(i), 'Error')).toBe(codigos[i - 1]);
+      expect(filas[i].cells[3].textContent).toContain('Sin registro B');
+    }
+    for (const i of [1, 3]) {
+      expect(Object.hasOwn(items[i].a!, 'textoOriginal')).toBe(false);
+      expect(celdaA(i).querySelector('.texto-original')).toBeNull();
+      expect(celdaA(i).textContent).not.toContain('Fragmento del texto original');
+    }
+    expect(celdaA(2).querySelector('.texto-original')?.textContent).toBe(fragmento);
+    expect(celdaA(2).textContent).toContain('Fragmento del texto original (máximo 160 puntos de código Unicode)');
+    expect(celdaA(4).querySelector('.texto-original')?.textContent).toBe(fechaInvalida);
+    expect(dom().querySelector('tbody img, tbody script')).toBeNull();
+    httpMock.expectNone((r) => r.method === 'POST');
+  });
+
+  it('REV-E09-P2-02 aplica la misma etiqueta al lado B y omite NULL inesperado sin mostrar bloques vacios', async () => {
+    await navegar('41');
+    const texto = '<script>hostil</script>🚀';
+    const bInvalido = fila('INVALIDO_B', { a: null, filaA: null, referenciaEnvio: null, filaB: 4,
+      b: { numeroLinea: 4, fechaRegistro: null, unidades: null, estado: null,
+        codigoError: 'NUMERO_COLUMNAS', textoOriginal: texto } });
+    const bNulo = fila('INVALIDO_B', { a: null, filaA: null, referenciaEnvio: null, filaB: 5,
+      b: { numeroLinea: 5, fechaRegistro: null, unidades: null, estado: null, codigoError: 'LONGITUD_LINEA' } });
+    // Respuesta defensiva no nominal: conservar tipo contractual sin ampliarlo a null.
+    const inesperado = { ...bNulo, b: { ...bNulo.b, textoOriginal: null } };
+    peticionDetalle().flush(detalle());
+    peticionResultados().flush({ items: [bInvalido, inesperado], pagina: 0, tamanio: 20, totalElementos: 2, totalPaginas: 1 });
+    const celdas = Array.from(dom().querySelectorAll('tbody tr td:nth-child(4)'));
+    expect(celdas[0].querySelector('.texto-original')?.textContent).toBe(texto);
+    expect(celdas[0].textContent).toContain('Fragmento del texto original (máximo 160 puntos de código Unicode)');
+    expect(celdas[1].textContent).toContain('LONGITUD_LINEA');
+    expect(celdas[1].querySelector('.texto-original')).toBeNull();
+    expect(dom().querySelector('tbody script')).toBeNull();
+  });
+
+  it('REV-E09-P2-03 diferencia ausencia total en pagina positiva sin recuperacion ficticia', async () => {
+    await navegar('41');
+    responderInicial('41', detalle(), pagina([fila('COINCIDENTE')], 0, 2, 21));
+    componente.siguiente();
+    const vacia = pagina([], 1, 0, 0);
+    peticionResultados('41', 1).flush(vacia);
+    expect(componente.paginaRespuesta()).toEqual(vacia);
+    expect(componente.paginaFueraDeRango()).toBe(false);
+    expect(componente.puedeAnterior()).toBe(false);
+    expect(componente.puedeSiguiente()).toBe(false);
+    expect(dom().textContent).toContain('No hay resultados');
+    expect(dom().textContent).toContain('Sin páginas');
+    httpMock.expectNone((r) => r.url.includes('/resultados'));
+  });
+
+  it('REV-E09-P2-04 conserva metadatos fuera de rango y recupera manualmente la ultima pagina', async () => {
+    await navegar('41');
+    responderInicial('41', detalle(), pagina([fila('COINCIDENTE')], 0, 3, 45));
+    componente.cambiarFiltro('INVALIDO_A');
+    peticionResultados('41', 0).flush(pagina([fila('INVALIDO_A')], 0, 3, 45));
+    componente.siguiente();
+    peticionResultados('41', 1).flush(pagina([fila('INVALIDO_A')], 1, 3, 45));
+    componente.siguiente();
+    const fuera = pagina([], 2, 1, 4);
+    peticionResultados('41', 2).flush(fuera);
+    expect(componente.paginaRespuesta()).toEqual(fuera);
+    expect(componente.paginaActual()).toBe(2);
+    expect(componente.paginaFueraDeRango()).toBe(true);
+    expect(componente.puedeAnterior()).toBe(true);
+    expect(componente.puedeSiguiente()).toBe(false);
+    const raiz = dom();
+    expect(raiz.textContent).toContain('fuera de rango');
+    expect(raiz.textContent).toContain('4 resultados');
+    expect(raiz.textContent).not.toContain('No hay resultados para el filtro seleccionado');
+    expect(raiz.textContent).not.toContain('Página 3 de 1');
+    httpMock.expectNone((r) => r.url.includes('/resultados'));
+    const boton = raiz.querySelector('button[aria-label="Ir a la última página disponible"]') as HTMLButtonElement;
+    expect(boton.disabled).toBe(false);
+    boton.click();
+    const recuperacion = peticionResultados('41', 0);
+    expect(recuperacion.request.params.get('estado')).toBe('INVALIDO_A');
+    expect(recuperacion.request.params.get('tamanio')).toBe('20');
+    recuperacion.flush(pagina([fila('INVALIDO_A')], 0, 1, 4));
+    expect(componente.paginaFueraDeRango()).toBe(false);
+    expect(dom().textContent).toContain('Página 1 de 1');
+    httpMock.expectNone((r) => r.url.startsWith(baseUrl));
+  });
 });

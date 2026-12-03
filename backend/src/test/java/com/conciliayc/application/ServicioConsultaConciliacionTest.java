@@ -409,4 +409,126 @@ class ServicioConsultaConciliacionTest {
                 )
         );
     }
+
+    @Test
+    void debeMantenerUltimoDesplazamientoRepresentableConTamanio100() {
+        when(conciliacionRepository.existsById(41L)).thenReturn(true);
+        PageRequest solicitud = PageRequest.of(21_474_836, 100);
+        assertEquals(2_147_483_600L, solicitud.getOffset());
+        when(resultadoRepository.consultarPagina(41L, null, solicitud))
+                .thenReturn(new PageImpl<>(List.of(), solicitud, 3L));
+
+        PaginaResultadosLectura respuesta = servicio.consultarResultados(
+                41L, null, 21_474_836, 100);
+        assertPaginaExtrema(respuesta, 21_474_836, 3L, 1);
+        verify(resultadoRepository).consultarPagina(41L, null, solicitud);
+        verifyNoMoreInteractions(resultadoRepository);
+    }
+
+    @Test
+    void debeResolverPrimerDesplazamientoNoRepresentable() {
+        when(conciliacionRepository.existsById(41L)).thenReturn(true);
+        when(resultadoRepository.contarPorTipo(41L)).thenReturn(List.<Object[]>of(
+                new Object[]{"COINCIDENTE", 100L}, new Object[]{"INVALIDO_A", 1L}));
+        assertPaginaExtrema(servicio.consultarResultados(41L, null, 21_474_837, 100),
+                21_474_837, 101L, 2);
+        verificarSoloConteo();
+    }
+
+    @Test
+    void debeResolverPaginaMaximaSinFiltro() {
+        when(conciliacionRepository.existsById(41L)).thenReturn(true);
+        when(resultadoRepository.contarPorTipo(41L)).thenReturn(List.<Object[]>of(
+                new Object[]{"SOLO_A", 1_000L}, new Object[]{"SOLO_B", 1_000L}));
+        assertPaginaExtrema(servicio.consultarResultados(41L, null, Integer.MAX_VALUE, 100),
+                Integer.MAX_VALUE, 2_000L, 20);
+        verificarSoloConteo();
+    }
+
+    @Test
+    void debeConservarConteoFiltradoEnPaginaExtrema() {
+        when(conciliacionRepository.existsById(41L)).thenReturn(true);
+        when(resultadoRepository.contarPorTipo(41L)).thenReturn(List.<Object[]>of(
+                new Object[]{"COINCIDENTE", 200L}, new Object[]{"INVALIDO_A", 101L}));
+        assertPaginaExtrema(servicio.consultarResultados(41L, TipoResultado.INVALIDO_A,
+                Integer.MAX_VALUE, 100), Integer.MAX_VALUE, 101L, 2);
+        verificarSoloConteo();
+    }
+
+    @Test
+    void debeConservarCeroCuandoElFiltroNoTieneResultados() {
+        when(conciliacionRepository.existsById(41L)).thenReturn(true);
+        when(resultadoRepository.contarPorTipo(41L)).thenReturn(List.<Object[]>of(
+                new Object[]{"COINCIDENTE", 3L}));
+        assertPaginaExtrema(servicio.consultarResultados(41L, TipoResultado.INVALIDO_A,
+                Integer.MAX_VALUE, 100), Integer.MAX_VALUE, 0L, 0);
+        verificarSoloConteo();
+    }
+
+    @Test
+    void debeMantenerConciliacionInexistenteEnPaginaExtrema() {
+        when(conciliacionRepository.existsById(999L)).thenReturn(false);
+        assertThrows(NoSuchElementException.class, () -> servicio.consultarResultados(
+                999L, null, Integer.MAX_VALUE, 100));
+        verifyNoInteractions(resultadoRepository);
+    }
+
+    @Test
+    void debePropagarFalloDeConteoEnPaginaExtrema() {
+        when(conciliacionRepository.existsById(41L)).thenReturn(true);
+        var fallo = new org.springframework.dao.DataAccessResourceFailureException("fallo sintetico");
+        when(resultadoRepository.contarPorTipo(41L)).thenThrow(fallo);
+        assertSame(fallo, assertThrows(org.springframework.dao.DataAccessResourceFailureException.class,
+                () -> servicio.consultarResultados(41L, null, Integer.MAX_VALUE, 100)));
+        verificarSoloConteo();
+    }
+
+    @Test
+    void debeRechazarConteoNegativoEnPaginaExtrema() {
+        comprobarConteoInconsistente(List.<Object[]>of(new Object[]{"SOLO_A", -1L}));
+    }
+
+    @Test
+    void debeRechazarTotalSuperiorAlLimiteContractual() {
+        comprobarConteoInconsistente(List.<Object[]>of(
+                new Object[]{"SOLO_A", 1_001L}, new Object[]{"SOLO_B", 1_000L}));
+    }
+
+    @Test
+    void debeRechazarCategoriasDuplicadasEnConteo() {
+        comprobarConteoInconsistente(List.<Object[]>of(
+                new Object[]{"SOLO_A", 1L}, new Object[]{"SOLO_A", 2L}));
+    }
+
+    @Test
+    void debeRechazarCategoriaDesconocidaEnConteo() {
+        comprobarConteoInconsistente(List.<Object[]>of(new Object[]{"DESCONOCIDA", 1L}));
+    }
+
+    @Test
+    void debeRechazarConteoNoEnteroLongEnProyeccion() {
+        comprobarConteoInconsistente(List.<Object[]>of(new Object[]{"SOLO_A", 1.5}));
+    }
+
+    private void comprobarConteoInconsistente(List<Object[]> filas) {
+        when(conciliacionRepository.existsById(41L)).thenReturn(true);
+        when(resultadoRepository.contarPorTipo(41L)).thenReturn(filas);
+        assertThrows(IllegalStateException.class, () -> servicio.consultarResultados(
+                41L, null, Integer.MAX_VALUE, 100));
+        verificarSoloConteo();
+    }
+
+    private void verificarSoloConteo() {
+        verify(resultadoRepository).contarPorTipo(41L);
+        verifyNoMoreInteractions(resultadoRepository);
+    }
+
+    private static void assertPaginaExtrema(PaginaResultadosLectura respuesta,
+            int pagina, long total, int paginas) {
+        assertTrue(respuesta.items().isEmpty());
+        assertEquals(pagina, respuesta.pagina());
+        assertEquals(100, respuesta.tamanio());
+        assertEquals(total, respuesta.totalElementos());
+        assertEquals(paginas, respuesta.totalPaginas());
+    }
 }

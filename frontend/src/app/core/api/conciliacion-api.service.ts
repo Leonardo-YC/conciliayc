@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
 import { API_BASE_URL } from './api-config';
@@ -61,6 +61,41 @@ function esObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 }
 
+/** Solo una Location relativa contractual, sin normalizar ni aceptar otras URL. */
+export function idDesdeLocation(headers: HttpHeaders): string | null {
+  const valores = headers.getAll('Location');
+  if (valores === null || valores.length !== 1) return null;
+  const location = valores[0];
+  const coincidencia = /^\/api\/v1\/conciliaciones\/([1-9][0-9]*)$/.exec(location);
+  if (coincidencia === null || coincidencia[0] !== location) return null;
+  try {
+    return validarId(coincidencia[1]);
+  } catch {
+    return null;
+  }
+}
+
+/** El cuerpo JSON sigue siendo numérico; el ID de navegación siempre es texto. */
+export function resolverIdCreacion(respuesta: HttpResponse<CrearConciliacionResponse>): string | null {
+  if (respuesta.status !== 201) return null;
+  const cuerpo: unknown = respuesta.body;
+  const id = esObjeto(cuerpo) ? cuerpo['id'] : undefined;
+  const location = idDesdeLocation(respuesta.headers);
+
+  if (respuesta.headers.has('Location')) {
+    // Una Location presente pero inválida o contradictoria no se ignora.
+    if (location === null) return null;
+    if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) return null;
+    if (Number.isSafeInteger(id)) return String(id) === location ? location : null;
+    // Solo se contrasta la representación redondeada del cuerpo; jamás se usa
+    // para navegar. Location conserva el decimal exacto incluso en Long.MAX_VALUE.
+    return Number(location) === id ? location : null;
+  }
+
+  // Compatibilidad histórica cuando no se dispone de Location: solo ID seguro.
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+}
+
 /** Interpreta el cuerpo contractual; no reemplaza el HttpErrorResponse. */
 export function interpretarErrorApi(error: unknown): ApiErrorResponse | null {
   if (!(error instanceof HttpErrorResponse) || !esObjeto(error.error)) {
@@ -95,7 +130,7 @@ export class ConciliacionApiService {
   crearConciliacion(
     archivoA: File,
     archivoB: File,
-  ): Observable<CrearConciliacionResponse> {
+  ): Observable<HttpResponse<CrearConciliacionResponse>> {
     const cuerpo = new FormData();
     cuerpo.append('archivoA', archivoA);
     cuerpo.append('archivoB', archivoB);
@@ -104,6 +139,7 @@ export class ConciliacionApiService {
     return this.http.post<CrearConciliacionResponse>(
       `${this.baseUrl}/conciliaciones`,
       cuerpo,
+      { observe: 'response' },
     );
   }
 
