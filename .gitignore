@@ -47,3 +47,14 @@ Desktop.ini
 # Exportaciones y respaldos de BD
 *.dmp
 *.dump
+
+# Private local workspaces and validation records
+**/.vscode/
+/.postman/
+/postman/
+/evidence/
+/INTERNO_NO_PUBLICAR/
+*.zip
+*.7z
+*.docx
+*.har
