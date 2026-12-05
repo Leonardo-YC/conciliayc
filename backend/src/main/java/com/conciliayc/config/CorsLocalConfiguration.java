@@ -14,6 +14,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * comodines. La configuracion no reemplaza los controles
  * de red ni constituye autenticacion.
  */
+@org.springframework.context.annotation.Profile("!public-demo")
 @Configuration(proxyBeanMethods = false)
 public class CorsLocalConfiguration implements WebMvcConfigurer {
 

@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.Objects;
 
+@org.springframework.context.annotation.Profile("!public-demo")
 @RestController
 @RequestMapping("/api/v1/conciliaciones")
 @Tag(
