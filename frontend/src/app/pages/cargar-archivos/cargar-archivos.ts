@@ -1,87 +1,48 @@
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
-
-import {
-  ConciliacionApiService,
-  interpretarErrorApi,
-  idDesdeLocation,
-  resolverIdCreacion,
-} from '../../core/api/conciliacion-api.service';
-import type { CrearConciliacionResponse } from '../../core/api/conciliacion.models';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MODALIDAD_API } from '../../core/api/api-config';
+import { RouterLink } from '@angular/router';
+import { FlujoCreacionService, validarArchivoCsv } from '../../core/conciliacion/flujo-creacion.service';
 
 type LadoArchivo = 'A' | 'B';
-type EstadoCarga =
-  | 'inicial'
-  | 'parcial'
-  | 'invalida'
-  | 'lista'
-  | 'enviando'
-  | 'error'
-  | 'incierto'
-  | 'exito';
-
-const MAX_ARCHIVO_BYTES = 1_048_576;
+type EstadoCarga = 'inicial' | 'parcial' | 'invalida' | 'lista' | 'enviando' | 'error' | 'incierto' | 'exito';
 
 @Component({
-  selector: 'app-cargar-archivos',
-  standalone: true,
-  imports: [RouterLink],
-  templateUrl: './cargar-archivos.html',
-  styleUrl: './cargar-archivos.css',
+  selector: 'app-cargar-archivos', standalone: true, imports: [RouterLink],
+  templateUrl: './cargar-archivos.html', styleUrl: './cargar-archivos.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CargarArchivos {
-  private readonly api = inject(ConciliacionApiService);
-  private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
-
+  readonly publica = inject(MODALIDAD_API) === 'publica';
+  private readonly flujo = inject(FlujoCreacionService);
   readonly archivoA = signal<File | null>(null);
   readonly archivoB = signal<File | null>(null);
-  readonly enviando = signal(false);
-  readonly creacionConfirmada = signal(false);
-  readonly resultadoIncierto = signal(false);
-  readonly navegando = signal(false);
-  readonly errorEnvio = signal<string | null>(null);
-  readonly errorNavegacion = signal(false);
-  readonly idCreado = signal<string | null>(null);
-  readonly envioBloqueado = computed(() => this.creacionConfirmada() || this.resultadoIncierto());
-
-  readonly errorArchivoA = computed(() => this.validarArchivo(this.archivoA()));
-  readonly errorArchivoB = computed(() => this.validarArchivo(this.archivoB()));
-
-  readonly puedeEnviar = computed(() =>
-    this.archivoA() !== null &&
-    this.archivoB() !== null &&
-    this.errorArchivoA() === null &&
-    this.errorArchivoB() === null &&
-    !this.enviando() &&
-    !this.envioBloqueado(),
-  );
-
+  readonly avisoA = signal<string | null>(null);
+  readonly avisoB = signal<string | null>(null);
+  readonly enviando = this.flujo.enviando;
+  readonly creacionConfirmada = this.flujo.creacionConfirmada;
+  readonly resultadoIncierto = this.flujo.resultadoIncierto;
+  readonly navegando = this.flujo.navegando;
+  readonly errorEnvio = this.flujo.errorEnvio;
+  readonly errorNavegacion = this.flujo.errorNavegacion;
+  readonly idCreado = this.flujo.idCreado;
+  readonly envioBloqueado = this.flujo.bloqueado;
+  readonly puedeNuevaIntencion = this.flujo.puedeNuevaIntencion;
+  readonly errorArchivoA = computed(() => this.avisoA() ?? validarArchivoCsv(this.archivoA()));
+  readonly errorArchivoB = computed(() => this.avisoB() ?? validarArchivoCsv(this.archivoB()));
+  readonly puedeEnviar = computed(() => this.archivoA() !== null && this.archivoB() !== null &&
+    this.errorArchivoA() === null && this.errorArchivoB() === null && !this.envioBloqueado());
   readonly estadoPantalla = computed<EstadoCarga>(() => {
     if (this.resultadoIncierto()) return 'incierto';
     if (this.creacionConfirmada()) return 'exito';
     if (this.enviando()) return 'enviando';
     if (this.errorEnvio() !== null) return 'error';
-    if (this.errorArchivoA() !== null || this.errorArchivoB() !== null) {
-      return 'invalida';
-    }
+    if (this.errorArchivoA() !== null || this.errorArchivoB() !== null) return 'invalida';
     if (this.archivoA() === null && this.archivoB() === null) return 'inicial';
     if (this.archivoA() === null || this.archivoB() === null) return 'parcial';
     return 'lista';
   });
-
   readonly mensajeEstado = computed(() => {
-    if (this.enviando()) return 'Enviando archivos para conciliación.';
+    if (this.enviando()) return 'Procesando la conciliación. No inicie otro envío, aunque cambie de página.';
     if (this.navegando()) return 'Conciliación creada. Abriendo resultados.';
     if (this.resultadoIncierto()) return 'Resultado de creación incierto; envío bloqueado.';
     if (this.creacionConfirmada()) return 'Creación confirmada por el servidor.';
@@ -92,151 +53,51 @@ export class CargarArchivos {
   });
 
   seleccionarArchivo(lado: LadoArchivo, evento: Event): void {
-    if (this.enviando() || this.envioBloqueado()) return;
+    if (this.envioBloqueado() || !(evento.target instanceof HTMLInputElement)) return;
+    const archivos = evento.target.files;
+    this.establecer(lado, archivos?.item(0) ?? null, (archivos?.length ?? 0) > 1);
+  }
 
-    const entrada = evento.target;
-    if (!(entrada instanceof HTMLInputElement)) return;
+  permitirSoltar(evento: DragEvent): void {
+    evento.preventDefault();
+    if (evento.dataTransfer) evento.dataTransfer.dropEffect = this.envioBloqueado() ? 'none' : 'copy';
+  }
 
-    // Cancelar el selector normalmente no emite change: se conserva el archivo.
-    // Un change real sin File representa una seleccion vacia.
-    const archivo = entrada.files?.item(0) ?? null;
+  soltar(lado: LadoArchivo, evento: DragEvent, entrada: HTMLInputElement): void {
+    evento.preventDefault();
+    if (this.envioBloqueado() || !evento.dataTransfer) return;
+    const archivos = evento.dataTransfer.files;
+    if (archivos.length === 0) return;
+    entrada.value = '';
+    this.establecer(lado, archivos.item(0), archivos.length !== 1);
+  }
 
-    if (lado === 'A') {
-      this.archivoA.set(archivo);
-    } else {
-      this.archivoB.set(archivo);
-    }
+  quitar(lado: LadoArchivo, entrada: HTMLInputElement): void {
+    if (this.envioBloqueado()) return;
+    entrada.value = '';
+    this.establecer(lado, null, false);
+    entrada.focus();
+  }
 
-    // Un cambio de seleccion invalida el mensaje de la solicitud anterior.
-    this.errorEnvio.set(null);
+  nuevaIntencion(a: HTMLInputElement, b: HTMLInputElement): void {
+    if (!this.flujo.nuevaIntencion()) return;
+    a.value = ''; b.value = '';
+    this.archivoA.set(null); this.archivoB.set(null);
+    this.avisoA.set(null); this.avisoB.set(null);
+    // Los inputs se habilitan en el siguiente render; el foco puede volver al formulario por teclado.
   }
 
   enviar(evento: Event): void {
     evento.preventDefault();
-
-    // Guardia sincrona; se ejecuta antes de crear o suscribir el POST.
-    if (!this.puedeEnviar()) return;
-
-    const a = this.archivoA();
-    const b = this.archivoB();
-    if (a === null || b === null) return;
-
-    this.enviando.set(true);
-    this.errorEnvio.set(null);
-
-    this.api.crearConciliacion(a, b)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (respuesta) => this.procesarRespuesta(respuesta),
-        error: (error: unknown) => this.procesarError(error),
-      });
+    const a = this.archivoA(), b = this.archivoB();
+    if (!this.publica && this.puedeEnviar() && a !== null && b !== null) this.flujo.iniciar(a, b);
   }
 
-  private validarArchivo(archivo: File | null): string | null {
-    if (archivo === null) return null;
-    if (!/\.csv$/i.test(archivo.name)) {
-      return 'El archivo debe tener extensión .csv.';
-    }
-    if (archivo.size > MAX_ARCHIVO_BYTES) {
-      return 'El archivo supera el máximo de 1 MiB (1048576 bytes).';
-    }
-    return null;
-  }
-
-  private procesarRespuesta(respuesta: HttpResponse<CrearConciliacionResponse>): void {
-    this.enviando.set(false);
-    if (respuesta.status !== 201) {
-      this.registrarResultadoIncierto(null);
-      return;
-    }
-    // Un cuerpo ausente o sin ID no permite interpretar el DTO; Location aún
-    // puede identificar el recurso para consulta manual, no para reenviar.
-    const cuerpo: unknown = respuesta.body;
-    if (cuerpo === null || typeof cuerpo !== 'object' || Array.isArray(cuerpo) ||
-        !Object.hasOwn(cuerpo, 'id')) {
-      this.registrarResultadoIncierto(idDesdeLocation(respuesta.headers));
-      return;
-    }
-
-    // HTTP 201 confirma creación; un ID no fiable nunca habilita otro POST.
-    this.creacionConfirmada.set(true);
-    const id = resolverIdCreacion(respuesta);
-    if (id === null) {
-      this.errorEnvio.set(
-        'El servidor confirmó la creación, pero no devolvió un identificador fiable. ' +
-        'No vuelva a enviar los archivos: podría crear otra conciliación.',
-      );
-      return;
-    }
-
-    this.idCreado.set(id);
-    this.navegando.set(true);
-
-    try {
-      void this.router.navigate(['/conciliaciones', id])
-        .then((navego) => {
-          if (!navego) this.registrarFalloNavegacion();
-        })
-        .catch(() => this.registrarFalloNavegacion())
-        .finally(() => this.navegando.set(false));
-    } catch {
-      this.registrarFalloNavegacion();
-      this.navegando.set(false);
-    }
-  }
-
-  private registrarFalloNavegacion(): void {
-    this.errorNavegacion.set(true);
-    this.errorEnvio.set(
-      'La conciliación fue creada, pero no se pudo abrir la pantalla de resultados. ' +
-      'Use el enlace disponible; no vuelva a enviar los archivos.',
-    );
-  }
-
-  private procesarError(error: unknown): void {
-    this.enviando.set(false);
-    // HttpClient puede emitir un error de interpretación conservando el 2xx.
-    // No confundir esa rama con un rechazo contractual ni reenviar el POST.
-    if (error instanceof HttpErrorResponse && error.status >= 200 && error.status < 300) {
-      this.registrarResultadoIncierto(error.status === 201 ? idDesdeLocation(error.headers) : null);
-      return;
-    }
-    this.errorEnvio.set(this.obtenerMensajeError(error));
-  }
-
-  private registrarResultadoIncierto(id: string | null): void {
-    this.resultadoIncierto.set(true);
-    this.idCreado.set(id);
-    this.errorEnvio.set(
-      'El servidor indicó éxito, pero no se pudo interpretar o confirmar la respuesta contractual. ' +
-      'No vuelva a enviar los archivos: podría crear otra conciliación.' +
-      (id === null ? '' : ' Puede consultar el identificador recibido mediante el enlace.'),
-    );
-  }
-
-  private obtenerMensajeError(error: unknown): string {
-    if (!(error instanceof HttpErrorResponse)) {
-      return 'No fue posible completar la solicitud. Puede intentar nuevamente.';
-    }
-
-    if (error.status === 0) {
-      return 'No se pudo confirmar el resultado de la solicitud. ' +
-        'Es posible que el servidor la haya procesado. ' +
-        'Reintentar podría crear una nueva conciliación.';
-    }
-
-    const contractual = interpretarErrorApi(error);
-    const mensaje = contractual?.mensaje.trim();
-    if (mensaje) return mensaje.slice(0, 500);
-
-    switch (error.status) {
-      case 400: return 'La solicitud no es válida.';
-      case 413: return 'Uno de los archivos supera el limite permitido.';
-      case 415: return 'El formato o codificación no es admitido.';
-      case 422: return 'La estructura de uno de los CSV no es válida.';
-      case 503: return 'El servicio no está disponible temporalmente.';
-      case 500: return 'No se pudo completar la conciliación.';
-      default: return 'No fue posible completar la solicitud.';
-    }
+  private establecer(lado: LadoArchivo, archivo: File | null, multiple: boolean): void {
+    const seleccion = lado === 'A' ? this.archivoA : this.archivoB;
+    const aviso = lado === 'A' ? this.avisoA : this.avisoB;
+    seleccion.set(multiple ? null : archivo);
+    aviso.set(multiple ? 'Seleccione un solo archivo para este lado.' : null);
+    this.flujo.limpiarError();
   }
 }

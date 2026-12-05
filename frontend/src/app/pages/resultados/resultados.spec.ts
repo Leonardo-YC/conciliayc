@@ -12,6 +12,7 @@ import type {
   ResultadoConciliacionResponse,
   TipoResultado,
 } from '../../core/api/conciliacion.models';
+import { CLAVE_CREACION } from '../../core/conciliacion/flujo-creacion.service';
 import { Resultados } from './resultados';
 
 @Component({ standalone: true, template: '<p>Inicio</p>' })
@@ -90,11 +91,12 @@ describe('Resultados P2 - E09.6', () => {
   }
 
   beforeEach(async () => {
+    sessionStorage.removeItem(CLAVE_CREACION);
     await TestBed.configureTestingModule({
       imports: [Resultados],
       providers: [
         provideRouter([
-          { path: '', component: InicioPrueba },
+          { path: 'conciliar', component: InicioPrueba },
           { path: 'conciliaciones/:id', component: Resultados },
         ]),
         provideHttpClient(),
@@ -107,14 +109,14 @@ describe('Resultados P2 - E09.6', () => {
     harness = await RouterTestingHarness.create();
   });
 
-  afterEach(() => httpMock.verify({ ignoreCancelled: true }));
+  afterEach(() => { httpMock.verify({ ignoreCancelled: true }); sessionStorage.removeItem(CLAVE_CREACION); });
 
   it('P2-T01 presenta titulo, identificador y enlace de nueva conciliacion', async () => {
     await navegar('41');
-    expect(dom().querySelector('h1')?.textContent).toContain('Resultados de conciliación');
+    expect(dom().querySelector('h1')?.textContent).toContain('Conciliación #41');
     expect(dom().querySelector('section.resultados-pagina')).not.toBeNull();
     expect(dom().textContent).toContain('#41');
-    expect(dom().querySelector('a[href="/"]')?.textContent).toContain('Nueva conciliación');
+    expect(dom().querySelector('a[href="/conciliar"]')?.textContent).toContain('Nueva conciliación');
     responderInicial();
   });
 
@@ -187,7 +189,7 @@ describe('Resultados P2 - E09.6', () => {
     peticionDetalle().flush(detalle());
     peticionResultados().flush(pagina(todas.map((tipo) => fila(tipo))));
     const celdas = Array.from(dom().querySelectorAll('tbody tr td:first-child'));
-    expect(celdas.map((x) => x.textContent?.trim())).toEqual(todas);
+    expect(celdas.map((x) => x.querySelector('[data-kind]')?.getAttribute('data-kind'))).toEqual(todas);
   });
 
   it('P2-T09 representa lados y referencias nulos con textos comprensibles', async () => {
@@ -362,9 +364,9 @@ describe('Resultados P2 - E09.6', () => {
     expect(actual.request.params.has('estado')).toBe(false);
     actual.flush(pagina([fila('COINCIDENTE')]));
     expect(componente.paginaRespuesta()?.items[0].tipo).toBe('COINCIDENTE');
-    expect(dom().querySelector('a[href="/"]')).not.toBeNull();
-    await router.navigateByUrl('/');
-    expect(router.url).toBe('/');
+    expect(dom().querySelector('a[href="/conciliar"]')).not.toBeNull();
+    await router.navigateByUrl('/conciliar');
+    expect(router.url).toBe('/conciliar');
   });
   it('REV-E09-P2-01 presenta los cinco escenarios OBS-B2-01 sin perder Unicode ni interpretar HTML', async () => {
     await navegar('41');
@@ -487,5 +489,20 @@ describe('Resultados P2 - E09.6', () => {
     expect(componente.paginaFueraDeRango()).toBe(false);
     expect(dom().textContent).toContain('Página 1 de 1');
     httpMock.expectNone((r) => r.url.startsWith(baseUrl));
+  });
+  it('B4-P2-01 calcula indicadores del DTO y no usa filas como denominador de distribución', async () => {
+    await navegar('41');
+    const info = { ...detalle(), filasA: 6, filasB: 5, totalResultados: 9,
+      conteos: { COINCIDENTE: 1, DISCREPANTE: 1, SOLO_A: 1, SOLO_B: 1, AMBIGUA_A: 2, AMBIGUA_B: 1, INVALIDO_A: 1, INVALIDO_B: 1 } };
+    responderInicial('41', info);
+    expect(Array.from(dom().querySelectorAll('.resumen-numerico dd')).map(x => Number(x.textContent))).toEqual([11, 9, 2]);
+    expect(dom().querySelectorAll('.conteos app-classification-badge')).toHaveLength(8);
+    expect(dom().querySelector('.distribucion-etiqueta')?.textContent).toContain('9 resultados');
+    expect(dom().querySelectorAll('.distribucion span')).toHaveLength(8);
+  });
+  it('B4-P2-02 no dibuja distribución con total cero', async () => {
+    await navegar('41');
+    responderInicial('41', { ...detalle(), totalResultados: 0, conteos: vacios }, pagina([]));
+    expect(dom().querySelector('.distribucion')).toBeNull();
   });
 });

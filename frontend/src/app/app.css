@@ -1,0 +1,6 @@
+:host { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.app-shell { flex: 1; min-width: 0; scroll-margin-top: 88px; }
+/* El landmark recibe foco programatico; los controles conservan su indicador. */
+.app-shell:focus, .app-shell:focus-visible { outline: none; }
+.skip-link { position: fixed; top: 8px; left: 16px; z-index: 40; padding: 12px 16px; background: var(--color-surface); color: var(--color-text); border-radius: 8px; transform: translateY(-150%); }
+.skip-link:focus { transform: none; }

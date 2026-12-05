@@ -30,6 +30,9 @@
           },
           "configurations": {
             "production": {
+              "fileReplacements": [
+                { "replace": "src/app/core/api/entorno.ts", "with": "src/app/core/api/entorno.publico.ts" }
+              ],
               "budgets": [
                 {
                   "type": "initial",
@@ -44,6 +47,7 @@
               ],
               "outputHashing": "all"
             },
+            "local": { "fileReplacements": [] },
             "development": {
               "optimization": false,
               "extractLicenses": false,

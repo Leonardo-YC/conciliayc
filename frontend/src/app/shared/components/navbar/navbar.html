@@ -1,0 +1,39 @@
+<header class="navbar">
+  <div class="workspace-container navbar-inner">
+    <a class="brand" routerLink="/" aria-label="ConciliaYC — Inicio" (click)="closeMenu(false)">
+      <img class="brand-logo" src="brand/logo.svg" width="36" height="36" alt="" aria-hidden="true">
+      <span>ConciliaYC</span>
+    </a>
+    <nav #navigation id="primary-navigation" aria-label="Navegación principal" [class.is-open]="menuOpen()">
+      @for (link of links; track link.path) {
+        <a [routerLink]="link.path" routerLinkActive="active" [routerLinkActiveOptions]="{paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored'}"
+           ariaCurrentWhenActive="page" (click)="closeMenu(true)">{{ link.label }}</a>
+      }
+    </nav>
+    <div class="navbar-controls">
+      <!-- Sun/Moon: Lucide; avisos ISC/MIT en public/licencias/lucide.txt. -->
+      <button class="theme-button" type="button" (click)="theme.toggle()"
+              [attr.aria-label]="theme.resolved() === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'"
+              [attr.title]="theme.resolved() === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'">
+        @if (theme.resolved() === 'dark') {
+          <svg class="theme-sun" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+        } @else {
+          <svg class="theme-moon" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>
+          </svg>
+        }
+      </button>
+      <button #menuButton class="menu-button" type="button" (click)="toggleMenu()"
+              aria-controls="primary-navigation" [attr.aria-expanded]="menuOpen()"
+              [attr.aria-label]="menuOpen() ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'">
+        @if (menuOpen()) {
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        } @else {
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        }
+      </button>
+    </div>
+  </div>
+</header>

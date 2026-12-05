@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Observable } from 'rxjs';
-import { API_BASE_URL } from './api-config';
+import { catchError, switchMap, throwError, type Observable } from 'rxjs';
+import { API_BASE_URL, MODALIDAD_API } from './api-config';
 import type {
   ApiErrorResponse,
   CrearConciliacionResponse,
@@ -122,25 +122,50 @@ export function interpretarErrorApi(error: unknown): ApiErrorResponse | null {
   };
 }
 
+export class SinEnvioPublico extends Error {}
+
 @Injectable({ providedIn: 'root' })
 export class ConciliacionApiService {
+  private readonly modalidad = inject(MODALIDAD_API);
   private readonly http = inject(HttpClient);
   private readonly baseUrl = inject(API_BASE_URL).replace(/\/+$/, '');
 
   crearConciliacion(
     archivoA: File,
     archivoB: File,
+    intencion?: string,
   ): Observable<HttpResponse<CrearConciliacionResponse>> {
     const cuerpo = new FormData();
     cuerpo.append('archivoA', archivoA);
     cuerpo.append('archivoB', archivoB);
 
+    if (this.modalidad === 'publica') {
+      if (!intencion || this.baseUrl !== '/api/v1') return throwError(() => new SinEnvioPublico());
+      // Capturar fallos únicamente antes de comenzar el POST, nunca después.
+      return this.http.get<{ csrf: string }>(`${this.baseUrl}/demo/session`, { headers: { 'X-C01-Session': '1' } }).pipe(
+        catchError(() => throwError(() => new SinEnvioPublico())),
+        switchMap(sesion => {
+          if (!sesion || typeof sesion.csrf !== 'string' || !/^[a-f0-9]{64}$/.test(sesion.csrf)) {
+            return throwError(() => new SinEnvioPublico());
+          }
+          return this.http.post<CrearConciliacionResponse>(`${this.baseUrl}/conciliaciones`, cuerpo,
+            { observe: 'response', headers: { 'X-C01-CSRF': sesion.csrf, 'X-C01-Intencion': intencion } });
+        }),
+      );
+    }
     // No fijar Content-Type: el navegador asigna el boundary multipart.
     return this.http.post<CrearConciliacionResponse>(
       `${this.baseUrl}/conciliaciones`,
       cuerpo,
       { observe: 'response' },
     );
+  }
+
+  recuperarIntencion(intencion: string): Observable<{ id: string }> {
+    if (this.modalidad !== 'publica' || this.baseUrl !== '/api/v1' || !/^[a-f0-9-]{36}$/.test(intencion)) {
+      return throwError(() => new Error('Recuperación pública no disponible.'));
+    }
+    return this.http.get<{ id: string }>(`${this.baseUrl}/demo/intenciones/${intencion}`);
   }
 
   obtenerConciliacion(id: number | string): Observable<DetalleConciliacionResponse> {

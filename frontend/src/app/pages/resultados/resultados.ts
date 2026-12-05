@@ -4,6 +4,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { EMPTY, Subject, catchError, map, of, switchMap } from 'rxjs';
 import { ConciliacionApiService, interpretarErrorApi } from '../../core/api/conciliacion-api.service';
+import { FlujoCreacionService } from '../../core/conciliacion/flujo-creacion.service';
+import { ClassificationBadge } from '../../shared/components/classification-badge/classification-badge';
 import type {
   DetalleConciliacionResponse,
   OpcionesResultados,
@@ -44,13 +46,14 @@ function validarIdRuta(id: string | null): string | null {
 @Component({
   selector: 'app-resultados',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, ClassificationBadge],
   templateUrl: './resultados.html',
   styleUrl: './resultados.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Resultados {
   private readonly api = inject(ConciliacionApiService);
+  private readonly flujo = inject(FlujoCreacionService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly solicitudesDetalle = new Subject<SolicitudDetalle | null>();
@@ -70,6 +73,14 @@ export class Resultados {
   readonly filtro = signal<TipoResultado | null>(null);
   readonly paginaActual = signal(0);
   readonly tamanio = TAMANIO_PAGINA;
+
+  readonly distribucionDisponible = computed(() => {
+    const info = this.detalle();
+    if (!info || !Number.isSafeInteger(info.totalResultados) || info.totalResultados <= 0) return false;
+    const valores = CATEGORIAS.map(c => info.conteos[c.codigo]);
+    return valores.every(n => Number.isSafeInteger(n) && n >= 0) &&
+      valores.reduce((a, b) => a + b, 0) === info.totalResultados;
+  });
 
   readonly paginaFueraDeRango = computed(() => {
     const respuesta = this.paginaRespuesta();
@@ -106,6 +117,7 @@ export class Resultados {
       if (evento.exito) {
         this.detalle.set(evento.dato);
         this.estadoDetalle.set('exito');
+        this.flujo.confirmarConsulta(evento.solicitud.id, evento.dato);
       } else {
         this.errorDetalle.set(this.mensajeError(evento.error));
         this.estadoDetalle.set('error');
@@ -246,6 +258,8 @@ export class Resultados {
     if (mensaje) return mensaje.slice(0, 500);
     switch (error.status) {
       case 400: return 'La solicitud no es válida.';
+      case 401:
+      case 403: return 'No se dispone de autorización para consultar esta conciliación.';
       case 404: return 'No se encontró la conciliación solicitada.';
       case 503: return 'El servicio está temporalmente no disponible.';
       case 500: return 'Ocurrió un error inesperado en el servidor.';

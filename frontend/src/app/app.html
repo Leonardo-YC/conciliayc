@@ -1,3 +1,6 @@
-<main class="app-shell">
+<a class="skip-link" href="#contenido-principal" (click)="skipToMain($event)">Saltar al contenido</a>
+<app-navbar />
+<main id="contenido-principal" class="app-shell" tabindex="-1">
   <router-outlet />
 </main>
+<app-footer />

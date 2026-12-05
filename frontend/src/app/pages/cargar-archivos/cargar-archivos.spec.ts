@@ -10,6 +10,7 @@ import { throwError } from 'rxjs';
 
 import { API_BASE_URL } from '../../core/api/api-config';
 import type { CrearConciliacionResponse } from '../../core/api/conciliacion.models';
+import { CLAVE_CREACION } from '../../core/conciliacion/flujo-creacion.service';
 import { CargarArchivos } from './cargar-archivos';
 
 describe('CargarArchivos P1 - E09.5', () => {
@@ -66,6 +67,7 @@ describe('CargarArchivos P1 - E09.5', () => {
   }
 
   beforeEach(async () => {
+    sessionStorage.removeItem(CLAVE_CREACION);
     await TestBed.configureTestingModule({
       imports: [CargarArchivos],
       providers: [
@@ -85,11 +87,12 @@ describe('CargarArchivos P1 - E09.5', () => {
     httpMock.verify();
     vi.restoreAllMocks();
     fixture.destroy();
+    sessionStorage.removeItem(CLAVE_CREACION);
   });
 
   it('P1-T01 muestra etiquetas y requisitos de archivos', () => {
     const raiz = fixture.nativeElement as HTMLElement;
-    expect(raiz.querySelector('h1')?.textContent).toContain('Cargar archivos');
+    expect(raiz.querySelector('h1')?.textContent).toContain('Nueva conciliación');
     expect(raiz.querySelector('label[for="archivo-a"]')).not.toBeNull();
     expect(raiz.querySelector('label[for="archivo-b"]')).not.toBeNull();
     expect(raiz.textContent).toContain('referencia_envio,fecha_registro,unidades,estado');
@@ -153,8 +156,8 @@ describe('CargarArchivos P1 - E09.5', () => {
     seleccionarAmbos();
     enviar();
     httpMock.expectOne(urlCreacion).flush(null, {
-      status: 503,
-      statusText: 'Service Unavailable',
+      status: 422,
+      statusText: 'Unprocessable Entity',
     });
     fixture.detectChanges();
     expect(componente.errorEnvio()).not.toBeNull();
@@ -221,27 +224,16 @@ describe('CargarArchivos P1 - E09.5', () => {
     expect(componente.puedeEnviar()).toBe(false);
   });
 
-  it('P1-T14 rechaza ID nulo, cero, negativo, decimal o inseguro sin segundo POST', () => {
+  it.each([null, 0, -2, 2.5, Number.MAX_SAFE_INTEGER + 1])('P1-T14 bloquea ID no fiable %s', (id) => {
     const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    const ids: unknown[] = [null, 0, -2, 2.5, Number.MAX_SAFE_INTEGER + 1];
-
-    ids.forEach((id, indice) => {
-      if (indice > 0) {
-        fixture.destroy();
-        crearComponente();
-      }
-      seleccionarAmbos();
-      enviar();
-      httpMock.expectOne(urlCreacion).flush({ ...crearRespuesta(1), id }, {
-        status: 201, statusText: 'Created',
-      });
-      fixture.detectChanges();
-      expect(componente.creacionConfirmada()).toBe(true);
-      expect(componente.idCreado()).toBeNull();
-      expect(componente.puedeEnviar()).toBe(false);
-      enviar();
-      httpMock.expectNone(urlCreacion);
-    });
+    seleccionarAmbos(); enviar();
+    httpMock.expectOne(urlCreacion).flush({ ...crearRespuesta(1), id }, { status: 201, statusText: 'Created' });
+    fixture.detectChanges();
+    expect(componente.creacionConfirmada()).toBe(true);
+    expect(componente.idCreado()).toBeNull();
+    expect(componente.puedeEnviar()).toBe(false);
+    expect(componente.puedeNuevaIntencion()).toBe(false);
+    enviar(); httpMock.expectNone(urlCreacion);
     expect(navegar).not.toHaveBeenCalled();
   });
 
@@ -261,72 +253,44 @@ describe('CargarArchivos P1 - E09.5', () => {
     expect(raiz.querySelector('[role="alert"]')?.textContent).toContain('<img');
   });
 
-  it('P1-T16 distingue HTTP 503 sin cuerpo de error de red con resultado incierto', () => {
-    seleccionarAmbos();
-    enviar();
-    httpMock.expectOne(urlCreacion).flush(null, {
-      status: 503, statusText: 'Service Unavailable',
-    });
-    expect(componente.errorEnvio()).toContain('no está disponible');
-
-    enviar();
-    httpMock.expectOne(urlCreacion).error(new ProgressEvent('error'));
+  it.each([0, 500, 503])('P1-T16/B4 conserva bloqueo con resultado incierto HTTP %s', (status) => {
+    seleccionarAmbos(); enviar();
+    const peticion = httpMock.expectOne(urlCreacion);
+    if (status === 0) peticion.error(new ProgressEvent('error'));
+    else peticion.flush(null, { status, statusText: 'Fallo de servicio' });
     expect(componente.errorEnvio()).toContain('Es posible que el servidor');
-    httpMock.expectNone(urlCreacion);
+    expect(componente.resultadoIncierto()).toBe(true);
+    expect(componente.puedeEnviar()).toBe(false);
+    enviar(); httpMock.expectNone(urlCreacion);
   });
 
-  it('P1-T17 conserva archivos tras fallo HTTP y solo reintenta manualmente', () => {
-    seleccionarAmbos();
-    enviar();
-    httpMock.expectOne(urlCreacion).flush(null, {
-      status: 500, statusText: 'Internal Server Error',
-    });
+  it('P1-T17 conserva archivos tras rechazo contractual y permite otro envío manual', () => {
+    seleccionarAmbos(); enviar();
+    httpMock.expectOne(urlCreacion).flush(null, { status: 422, statusText: 'Unprocessable Entity' });
     expect(componente.archivoA()).toBe(archivoA);
     expect(componente.archivoB()).toBe(archivoB);
     expect(componente.puedeEnviar()).toBe(true);
     httpMock.expectNone(urlCreacion);
-
     enviar();
     const segunda = httpMock.expectOne(urlCreacion);
     expect(segunda.request.method).toBe('POST');
-    segunda.flush(null, { status: 503, statusText: 'Service Unavailable' });
+    segunda.flush(null, { status: 400, statusText: 'Bad Request' });
   });
 
-  it('P1-T18 conserva ID y bloquea POST ante navegacion false o rechazada', async () => {
+  it.each(['false', 'rechazo'] as const)('P1-T18 conserva ID y bloqueo ante navegación %s', async (modo) => {
     const navegar = vi.spyOn(router, 'navigate');
-
-    for (const modo of ['false', 'rechazo'] as const) {
-      if (modo === 'rechazo') {
-        fixture.destroy();
-        crearComponente();
-      }
-      if (modo === 'false') {
-        navegar.mockResolvedValue(false);
-      } else {
-        navegar.mockRejectedValue(new Error('Navegacion fallida'));
-      }
-
-      seleccionarAmbos();
-      enviar();
-      httpMock.expectOne(urlCreacion).flush(crearRespuesta(77), {
-        status: 201, statusText: 'Created',
-      });
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      fixture.detectChanges();
-
-      expect(componente.idCreado()).toBe('77');
-      expect(componente.creacionConfirmada()).toBe(true);
-      expect(componente.errorNavegacion()).toBe(true);
-      expect(componente.puedeEnviar()).toBe(false);
-      const enlace = fixture.nativeElement.querySelector('.carga__recuperacion a') as HTMLAnchorElement;
-      expect(enlace).not.toBeNull();
-      expect(enlace.getAttribute('href')).toContain('/conciliaciones/77');
-
-      enviar();
-      httpMock.expectNone(urlCreacion);
-    }
+    if (modo === 'false') navegar.mockResolvedValue(false);
+    else navegar.mockRejectedValue(new Error('Navegacion fallida'));
+    seleccionarAmbos(); enviar();
+    httpMock.expectOne(urlCreacion).flush(crearRespuesta(77), { status: 201, statusText: 'Created' });
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    fixture.detectChanges();
+    expect(componente.idCreado()).toBe('77');
+    expect(componente.creacionConfirmada()).toBe(true);
+    expect(componente.errorNavegacion()).toBe(true);
+    expect(componente.puedeEnviar()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.carga__recuperacion a')?.getAttribute('href')).toContain('/conciliaciones/77');
+    enviar(); httpMock.expectNone(urlCreacion);
   });
   it('REV-E09-P1-01 navega con el Long textual exacto de Location y bloquea otro POST', () => {
     const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -344,74 +308,53 @@ describe('CargarArchivos P1 - E09.5', () => {
     httpMock.expectNone(urlCreacion);
   });
 
-  it('REV-E09-P1-02 no navega ni reenvia con Location contradictoria o no contractual', () => {
+  it.each(['/api/v1/conciliaciones/42', 'https://externo.invalid/41'])('REV-E09-P1-02 bloquea Location no fiable %s', (location) => {
     const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    for (const [indice, location] of ['/api/v1/conciliaciones/42', 'https://externo.invalid/41'].entries()) {
-      if (indice > 0) { fixture.destroy(); crearComponente(); }
-      seleccionarAmbos();
-      enviar();
-      httpMock.expectOne(urlCreacion).flush(crearRespuesta(41), {
-        status: 201, statusText: 'Created', headers: { Location: location },
-      });
-      fixture.detectChanges();
-      expect(componente.creacionConfirmada()).toBe(true);
-      expect(componente.idCreado()).toBeNull();
-      expect(componente.puedeEnviar()).toBe(false);
-      expect(fixture.nativeElement.querySelector('.carga__recuperacion a')).toBeNull();
-      enviar();
-      httpMock.expectNone(urlCreacion);
-    }
+    seleccionarAmbos(); enviar();
+    httpMock.expectOne(urlCreacion).flush(crearRespuesta(41), { status: 201, statusText: 'Created', headers: { Location: location } });
+    fixture.detectChanges();
+    expect(componente.creacionConfirmada()).toBe(true);
+    expect(componente.idCreado()).toBeNull();
+    expect(componente.puedeEnviar()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.carga__recuperacion a')).toBeNull();
+    enviar(); httpMock.expectNone(urlCreacion);
     expect(navegar).not.toHaveBeenCalled();
   });
 
-  it('REV-E09-P1-03 bloquea un HttpErrorResponse 201 de interpretacion y solo ofrece recuperacion fiable', () => {
+  it.each([
+    { status: 201, location: '/api/v1/conciliaciones/9007199254740993', esperado: '9007199254740993' },
+    { status: 201, location: 'https://externo.invalid/41', esperado: null },
+    { status: 201, location: null, esperado: null },
+    { status: 200, location: '/api/v1/conciliaciones/9007199254740993', esperado: null },
+    { status: 299, location: null, esperado: null },
+  ])('REV-E09-P1-03 error de interpretación $status, $location', (variante) => {
     const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    // Inyectar el error en el límite del transporte: P1 y el servicio real
-    // reciben un HttpErrorResponse, sin usar flush textual como falso error JSON.
     const transporte = vi.spyOn(TestBed.inject(HttpBackend), 'handle');
-    const id = '9007199254740993';
-    const variantes = [
-      { status: 201, location: '/api/v1/conciliaciones/' + id, esperado: id },
-      { status: 201, location: 'https://externo.invalid/41', esperado: null },
-      { status: 201, location: null, esperado: null },
-      { status: 200, location: '/api/v1/conciliaciones/' + id, esperado: null },
-      { status: 299, location: null, esperado: null },
-    ];
-    for (const [indice, variante] of variantes.entries()) {
-      if (indice > 0) { fixture.destroy(); crearComponente(); }
-      const error = new HttpErrorResponse({
-        status: variante.status, statusText: 'Respuesta 2xx no interpretable',
-        url: urlCreacion,
-        headers: variante.location === null ? new HttpHeaders() : new HttpHeaders({ Location: variante.location }),
-        error: { error: new SyntaxError('JSON inválido'), text: '{' },
-      });
-      expect(error.ok).toBe(false);
-      expect(error.status).toBe(variante.status);
-      transporte.mockReturnValue(throwError(() => error));
-      seleccionarAmbos();
-      enviar();
-      const llamadas = transporte.mock.calls.length;
-      expect(llamadas).toBe(indice + 1);
-      expect(transporte.mock.calls[llamadas - 1][0].method).toBe('POST');
-      expect(transporte.mock.calls[llamadas - 1][0].url).toBe(urlCreacion);
-      expect(componente.resultadoIncierto()).toBe(true);
-      expect(componente.creacionConfirmada()).toBe(false);
-      expect(componente.estadoPantalla()).toBe('incierto');
-      expect(componente.idCreado()).toBe(variante.esperado);
-      expect(componente.enviando()).toBe(false);
-      expect(componente.puedeEnviar()).toBe(false);
-      expect(componente.errorEnvio()).toContain('No vuelva a enviar');
-      const raiz = fixture.nativeElement as HTMLElement;
-      expect((raiz.querySelector('#archivo-a') as HTMLInputElement).disabled).toBe(true);
-      expect((raiz.querySelector('#archivo-b') as HTMLInputElement).disabled).toBe(true);
-      const enlace = raiz.querySelector('.carga__recuperacion a');
-      if (variante.esperado === null) expect(enlace).toBeNull();
-      else expect(enlace?.getAttribute('href')).toBe('/conciliaciones/' + variante.esperado);
-      enviar();
-      expect(transporte.mock.calls.length).toBe(llamadas);
-      httpMock.expectNone(urlCreacion);
-    }
-    expect(navegar).not.toHaveBeenCalled();
+    const error = new HttpErrorResponse({
+      status: variante.status, statusText: 'Respuesta 2xx no interpretable', url: urlCreacion,
+      headers: variante.location === null ? new HttpHeaders() : new HttpHeaders({ Location: variante.location }),
+      error: { error: new SyntaxError('JSON inválido'), text: '{' },
+    });
+    transporte.mockReturnValue(throwError(() => error));
+    seleccionarAmbos(); enviar();
+    expect(transporte.mock.calls.length).toBe(1);
+    expect(transporte.mock.calls[0][0].method).toBe('POST');
+    expect(transporte.mock.calls[0][0].url).toBe(urlCreacion);
+    expect(componente.resultadoIncierto()).toBe(true);
+    expect(componente.creacionConfirmada()).toBe(false);
+    expect(componente.estadoPantalla()).toBe('incierto');
+    expect(componente.idCreado()).toBe(variante.esperado);
+    expect(componente.enviando()).toBe(false);
+    expect(componente.puedeEnviar()).toBe(false);
+    expect(componente.errorEnvio()).toContain('No vuelva a enviar');
+    const raiz = fixture.nativeElement as HTMLElement;
+    expect((raiz.querySelector('#archivo-a') as HTMLInputElement).disabled).toBe(true);
+    expect((raiz.querySelector('#archivo-b') as HTMLInputElement).disabled).toBe(true);
+    const enlace = raiz.querySelector('.carga__recuperacion a');
+    if (variante.esperado === null) expect(enlace).toBeNull();
+    else expect(enlace?.getAttribute('href')).toBe('/conciliaciones/' + variante.esperado);
+    enviar(); expect(transporte.mock.calls.length).toBe(1);
+    httpMock.expectNone(urlCreacion); expect(navegar).not.toHaveBeenCalled();
   });
 
   it('REV-E09-P1-04 bloquea 201 sin cuerpo y ofrece consulta manual por Location fiable', () => {
@@ -445,5 +388,19 @@ describe('CargarArchivos P1 - E09.5', () => {
     expect(navegar).not.toHaveBeenCalled();
     enviar();
     httpMock.expectNone(urlCreacion);
+  });
+  it('B4-P1-01 aplica validación al soltar y rechaza varios archivos; quitar conserva el otro lado', () => {
+    seleccionarAmbos();
+    const input = fixture.nativeElement.querySelector('#archivo-a') as HTMLInputElement;
+    const drop = (archivos: File[]) => ({ preventDefault: () => {}, dataTransfer: { files: { length: archivos.length, item: (i: number) => archivos[i] ?? null } } } as unknown as DragEvent);
+    componente.soltar('A', drop([archivoA, archivoB]), input);
+    expect(componente.errorArchivoA()).toContain('un solo archivo'); expect(componente.puedeEnviar()).toBe(false);
+    componente.soltar('A', drop([new File(['x'], 'x.txt')]), input);
+    expect(componente.errorArchivoA()).toContain('.csv');
+    componente.soltar('A', drop([archivoA]), input);
+    expect(componente.puedeEnviar()).toBe(true);
+    componente.quitar('A', input);
+    expect(componente.archivoA()).toBeNull(); expect(componente.archivoB()).toBe(archivoB);
+    expect(componente.puedeEnviar()).toBe(false); httpMock.expectNone(urlCreacion);
   });
 });

@@ -1,0 +1,12 @@
+.footer { border-top: 1px solid var(--color-border); background: var(--color-surface); }
+.footer-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding-block: 24px; }
+p { color: var(--color-text-secondary); font-size: 13px; margin: 4px 0 0; }
+.author { display: flex; align-items: center; flex-wrap: wrap; gap: 0 5px; }
+.author-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; }
+.author-link svg { flex: none; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+@media (max-width: 767px) { .footer-inner { align-items: flex-start; flex-direction: column; gap: 8px; } }
+
+.footer-brand { display: flex; align-items: center; gap: 8px; }
+.footer-logo { display: block; width: 30px; height: 30px; flex: 0 0 30px; object-fit: contain; }

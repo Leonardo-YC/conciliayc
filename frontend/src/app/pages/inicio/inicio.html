@@ -1,0 +1,37 @@
+<div class="workspace-container info-page">
+  @if (query()?.get('rutaNoEncontrada') === '1') {
+    <div class="notice" role="status">La página solicitada no existe. Has vuelto al Inicio.</div>
+  }
+  <section class="hero" aria-labelledby="inicio-title">
+    <div class="hero-copy">
+      <p class="eyebrow">Software de conciliación operativa</p>
+      <h1 id="inicio-title">Compara registros.<br><span>Identifica diferencias.</span></h1>
+      <p class="lead">ConciliaYC compara registros de entregas operativas de dos sistemas y detecta coincidencias, discrepancias, datos faltantes y errores mediante un motor real de conciliación.</p>
+      <div class="action-row"><a class="action action-primary" routerLink="/demo">Probar demostración</a><a class="action" routerLink="/conciliar">Nueva conciliación</a></div>
+    </div>
+    <article class="panel example" aria-labelledby="example-title">
+      <h2 id="example-title">Resumen de conciliación</h2>
+      <p class="example-caption">Ejemplo ilustrativo · no ejecutado</p>
+      <dl class="metrics"><div><dt>Registros</dt><dd>11<span class="metric-detail">6 A + 5 B</span></dd></div><div><dt>Resultados esperados</dt><dd>9</dd></div><div><dt>Coincidentes</dt><dd>1</dd></div></dl>
+      <table><caption>Vista parcial de clasificaciones esperadas</caption><thead><tr><th scope="col">Referencia</th><th scope="col">Clasificación</th></tr></thead><tbody>
+        <tr><td>ENV-0001</td><td><app-classification-badge kind="COINCIDENTE" /></td></tr>
+        <tr><td>ENV-0002</td><td><app-classification-badge kind="DISCREPANTE" /></td></tr>
+        <tr><td>ENV-0005</td><td><app-classification-badge kind="AMBIGUA_A" /></td></tr>
+      </tbody></table>
+      <p class="example-caption">Expectativas del escenario sintético; no son resultados obtenidos de Oracle.</p>
+    </article>
+  </section>
+  <section class="page-section" aria-labelledby="problem-title">
+    <h2 id="problem-title">Dos sistemas. Una visión clara.</h2>
+    <p>Un reporte interno de almacén y otro de distribución pueden registrar entregas de forma distinta. Compararlos manualmente dificulta identificar diferencias de cantidades, referencias ausentes, duplicados y datos incorrectos.</p>
+    <div class="two-grid"><article class="panel"><h3>Detectar diferencias</h3><p class="muted">Identifica variaciones de fecha, unidades y estado, así como registros presentes en una sola fuente.</p></article><article class="panel"><h3>Evitar coincidencias falsas</h3><p class="muted">Las referencias ambiguas se bloquean y las filas inválidas se identifican por separado, con trazabilidad de sus errores.</p></article></div>
+  </section>
+  <section class="page-section" aria-labelledby="how-title"><h2 id="how-title">Cómo funciona</h2>
+    <div class="three-grid"><article class="panel"><span class="step-number">01</span><h3>Selecciona</h3><p class="muted">Dos reportes CSV: archivo A de origen y archivo B de contraste.</p></article><article class="panel"><span class="step-number">02</span><h3>Concilia</h3><p class="muted">El servidor valida los registros y aplica el motor determinista.</p></article><article class="panel"><span class="step-number">03</span><h3>Revisa</h3><p class="muted">Consulta resultados persistidos, clasificados y paginados.</p></article></div>
+  </section>
+  <section class="page-section" aria-labelledby="classes-title"><h2 id="classes-title">Ocho clasificaciones, resultados explicables</h2><p>Cada categoría informa por qué un registro coincide, difiere o no puede emparejarse.</p>
+    <div class="classes-grid">@for (item of classifications; track item.code) { <article class="panel"><h3><app-classification-badge [kind]="item.code" /></h3><p class="muted">{{ item.description }}</p></article> }</div>
+  </section>
+  <section class="page-section" aria-labelledby="stack-title"><h2 id="stack-title">Tecnologías reales</h2><p>Una aplicación web con frontend Angular, API REST y un motor Java respaldado por Oracle.</p><ul class="stack-list"><li>Java 21</li><li>Spring Boot</li><li>Angular</li><li>TypeScript</li><li>Oracle Free</li><li>JPA / Hibernate</li></ul></section>
+  <section class="panel final-action page-section" aria-labelledby="continue-title"><div><h2 id="continue-title">Explora ConciliaYC</h2><p class="muted">Conoce el escenario de demostración o la arquitectura que hace posible una conciliación trazable.</p></div><div class="action-row"><a class="action action-primary" routerLink="/demo">Probar demostración</a><a class="action" routerLink="/acerca-de">Acerca del proyecto</a></div></section>
+</div>

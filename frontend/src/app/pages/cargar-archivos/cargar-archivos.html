@@ -1,64 +1,88 @@
-<section class="carga" aria-labelledby="titulo-carga">
-  <header class="carga__encabezado">
-    <h1 id="titulo-carga">Cargar archivos</h1>
-    <p>Seleccione los reportes operativos ficticios que desea conciliar.</p>
+<section class="workspace-container info-page carga" aria-labelledby="titulo-carga">
+  <header>
+    <p class="eyebrow">Espacio de trabajo</p>
+    <h1 id="titulo-carga">Nueva conciliación</h1>
+    <p class="page-intro">Compara dos reportes CSV de entregas operativas. Selecciona el archivo de origen y el archivo de contraste para identificar sus diferencias.</p>
   </header>
-
-  <form class="carga__formulario" (submit)="enviar($event)"
-        [attr.aria-busy]="enviando() || navegando() ? 'true' : 'false'">
-    <div class="carga__archivos">
-      <div class="carga__campo">
-        <label for="archivo-a">Archivo A — reporte interno</label>
-        <input id="archivo-a" type="file" accept=".csv,text/csv"
-               [disabled]="enviando() || envioBloqueado()"
-               [attr.aria-invalid]="errorArchivoA() ? 'true' : null"
-               aria-describedby="ayuda-a error-a"
-               (change)="seleccionarArchivo('A', $event)" />
-        <p id="ayuda-a" class="carga__ayuda">CSV, máximo 1 MiB.</p>
+  @if (publica) {
+    <div class="panel"><h2>Modo público restringido</h2><p>Por seguridad, solo se admiten los dos CSV oficiales de la demostración. La carga libre está disponible en modalidad local.</p><a class="action action-primary" routerLink="/demo">Ir a la demostración</a></div>
+  } @else {
+  <form class="carga__formulario" (submit)="enviar($event)" [attr.aria-busy]="enviando() || navegando() ? 'true' : 'false'">
+    <div class="two-grid carga__archivos">
+      <section class="panel carga__campo" aria-labelledby="titulo-a">
+        <h2 id="titulo-a">Archivo A — Origen</h2>
+        <p class="muted">Reporte interno</p>
+        <div class="carga__drop" [class.carga__drop--locked]="envioBloqueado()" (dragover)="permitirSoltar($event)" (drop)="soltar('A', $event, entradaA)">
+          <p class="carga__drop-titulo">Arrastra un CSV aquí</p>
+          <label for="archivo-a">Seleccionar archivo A</label>
+          <input #entradaA id="archivo-a" type="file" accept=".csv,text/csv" [disabled]="envioBloqueado()"
+                 [attr.aria-invalid]="errorArchivoA() ? 'true' : null" aria-describedby="ayuda-a error-a"
+                 (change)="seleccionarArchivo('A', $event)" />
+          <p id="ayuda-a" class="carga__ayuda">CSV UTF-8 · máximo 1 MiB</p>
+        </div>
         @if (archivoA(); as archivo) {
-          <p class="carga__seleccion">Seleccionado: {{ archivo.name }} ({{ archivo.size }} bytes)</p>
+          <div class="carga__seleccion">
+            <div><strong>{{ archivo.name }}</strong><p class="muted">{{ archivo.size }} bytes</p></div>
+            <button class="action" type="button" [disabled]="envioBloqueado()" (click)="quitar('A', entradaA)">Quitar archivo A</button>
+          </div>
+          @if (!errorArchivoA()) { <p class="carga__admitido">Formato admitido (verificación local).</p> }
         }
         <p id="error-a" class="carga__error-campo" aria-live="polite">{{ errorArchivoA() }}</p>
-      </div>
-
-      <div class="carga__campo">
-        <label for="archivo-b">Archivo B — reporte del operador</label>
-        <input id="archivo-b" type="file" accept=".csv,text/csv"
-               [disabled]="enviando() || envioBloqueado()"
-               [attr.aria-invalid]="errorArchivoB() ? 'true' : null"
-               aria-describedby="ayuda-b error-b"
-               (change)="seleccionarArchivo('B', $event)" />
-        <p id="ayuda-b" class="carga__ayuda">CSV, máximo 1 MiB.</p>
+      </section>
+      <section class="panel carga__campo" aria-labelledby="titulo-b">
+        <h2 id="titulo-b">Archivo B — Contraste</h2>
+        <p class="muted">Reporte del operador</p>
+        <div class="carga__drop" [class.carga__drop--locked]="envioBloqueado()" (dragover)="permitirSoltar($event)" (drop)="soltar('B', $event, entradaB)">
+          <p class="carga__drop-titulo">Arrastra un CSV aquí</p>
+          <label for="archivo-b">Seleccionar archivo B</label>
+          <input #entradaB id="archivo-b" type="file" accept=".csv,text/csv" [disabled]="envioBloqueado()"
+                 [attr.aria-invalid]="errorArchivoB() ? 'true' : null" aria-describedby="ayuda-b error-b"
+                 (change)="seleccionarArchivo('B', $event)" />
+          <p id="ayuda-b" class="carga__ayuda">CSV UTF-8 · máximo 1 MiB</p>
+        </div>
         @if (archivoB(); as archivo) {
-          <p class="carga__seleccion">Seleccionado: {{ archivo.name }} ({{ archivo.size }} bytes)</p>
+          <div class="carga__seleccion">
+            <div><strong>{{ archivo.name }}</strong><p class="muted">{{ archivo.size }} bytes</p></div>
+            <button class="action" type="button" [disabled]="envioBloqueado()" (click)="quitar('B', entradaB)">Quitar archivo B</button>
+          </div>
+          @if (!errorArchivoB()) { <p class="carga__admitido">Formato admitido (verificación local).</p> }
         }
         <p id="error-b" class="carga__error-campo" aria-live="polite">{{ errorArchivoB() }}</p>
+      </section>
+    </div>
+    <section class="panel carga__control" aria-label="Estado de creación">
+      <p class="carga__estado" role="status" aria-live="polite">{{ mensajeEstado() }}</p>
+      @if (errorEnvio(); as mensaje) { <p class="carga__error-general" role="alert">{{ mensaje }}</p> }
+      @if (idCreado() !== null) {
+        <p class="carga__recuperacion"><a [routerLink]="['/conciliaciones', idCreado()]">{{ resultadoIncierto() ? 'Consultar los resultados indicados' : 'Ir a los resultados creados' }}</a></p>
+      }
+      @if (resultadoIncierto() && idCreado() === null) {
+        <p class="muted">No hay una referencia fiable para recuperar por GET. No se habilitará otro envío sin resolver la incertidumbre. No recargue para intentar repetir la operación.</p>
+      }
+      <div class="action-row">
+        <button class="action action-primary" type="submit" [disabled]="!puedeEnviar()">{{ enviando() ? 'Procesando…' : 'Conciliar' }}</button>
+        @if (puedeNuevaIntencion()) {
+          <button class="action" type="button" (click)="nuevaIntencion(entradaA, entradaB)">Iniciar otra conciliación</button>
+        }
       </div>
-    </div>
-
-    <aside class="carga__requisitos" aria-label="Requisitos de archivos">
-      <h2>Requisitos del CSV</h2>
-      <p>Formato UTF-8, máximo 1 MiB por archivo y hasta 1.000 filas de datos.</p>
-      <p>Cabecera requerida: <code>referencia_envio,fecha_registro,unidades,estado</code></p>
-      <p>La estructura interna y las reglas de negocio se verificarán en el servidor.</p>
+    </section>
+    <aside class="panel carga__requisitos" aria-label="Requisitos de archivos">
+      <h2>Formato requerido</h2>
+      <p>Cabecera literal: <code>referencia_envio,fecha_registro,unidades,estado</code></p>
+      <p>UTF-8 (BOM inicial admitido), extensión .csv, separador coma, 1–1.000 filas físicas de datos y máximo 1 048 576 bytes (1 MiB) por archivo.</p>
+      <details>
+        <summary>Ver instrucciones de formato y validación</summary>
+        <ul>
+          <li>Referencia ENV- seguida de 4–8 dígitos, según normalización contractual.</li>
+          <li>Fecha AAAA-MM-DD real, entre 2000 y 2099.</li>
+          <li>Unidades: entero decimal sin signo ni ceros iniciales (salvo 0), entre 0 y 500.</li>
+          <li>ENTREGADO: 1–500 unidades; PENDIENTE: 0 unidades.</li>
+          <li>Máximo 512 puntos de código Unicode por fila válida. Una fila demasiado larga se clasifica como inválida.</li>
+        </ul>
+        <p>La estructura y las reglas de negocio se verifican en el servidor; la selección no garantiza validez del contenido.</p>
+      </details>
+      <p><a routerLink="/demo">¿No tienes archivos? Ir a la demostración</a></p>
     </aside>
-
-    <p class="carga__estado" role="status" aria-live="polite">{{ mensajeEstado() }}</p>
-
-    @if (errorEnvio(); as mensaje) {
-      <p class="carga__error-general" role="alert">{{ mensaje }}</p>
-    }
-
-    @if ((errorNavegacion() || resultadoIncierto()) && idCreado() !== null) {
-      <p class="carga__recuperacion">
-        <a [routerLink]="['/conciliaciones', idCreado()]">{{ resultadoIncierto() ? 'Consultar los resultados indicados' : 'Ir a los resultados creados' }}</a>
-      </p>
-    }
-
-    <div class="carga__acciones">
-      <button type="submit" [disabled]="!puedeEnviar()">
-        {{ enviando() ? 'Procesando...' : 'Conciliar' }}
-      </button>
-    </div>
   </form>
+  }
 </section>

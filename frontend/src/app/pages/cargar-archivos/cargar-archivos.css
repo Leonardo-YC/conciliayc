@@ -1,141 +1,25 @@
-:host {
-  display: block;
-  color: #1f2937;
-}
-
-.carga {
-  width: min(100% - 2rem, 940px);
-  margin: 2rem auto;
-}
-
-.carga__encabezado h1 {
-  margin: 0 0 0.5rem;
-  font-size: clamp(1.5rem, 3vw, 2rem);
-}
-
-.carga__encabezado p,
-.carga__ayuda,
-.carga__requisitos p {
-  color: #4b5563;
-}
-
-.carga__formulario {
-  display: grid;
-  gap: 1.25rem;
-  margin-top: 1.5rem;
-}
-
-.carga__archivos {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-
-.carga__campo {
-  min-width: 0;
-  padding: 1.15rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.75rem;
-}
-
-.carga__campo label {
-  display: block;
-  margin-bottom: 0.75rem;
-  font-weight: 650;
-}
-
-.carga__campo input {
-  width: 100%;
-  max-width: 100%;
-  font: inherit;
-}
-
-.carga__campo input:focus-visible,
-.carga__acciones button:focus-visible,
-.carga__recuperacion a:focus-visible {
-  outline: 3px solid #2563eb;
-  outline-offset: 3px;
-}
-
-.carga__seleccion,
-.carga__requisitos code {
-  overflow-wrap: anywhere;
-}
-
-.carga__ayuda,
-.carga__seleccion,
-.carga__error-campo {
-  margin: 0.6rem 0 0;
-  font-size: 0.9rem;
-}
-
-.carga__error-campo,
-.carga__error-general {
-  color: #991b1b;
-}
-
-.carga__requisitos {
-  padding: 1rem 1.2rem;
-  background: #f3f4f6;
-  border-radius: 0.75rem;
-}
-
-.carga__requisitos h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.05rem;
-}
-
-.carga__requisitos p {
-  margin: 0.5rem 0;
-  line-height: 1.5;
-}
-
-.carga__estado {
-  margin: 0;
-}
-
-.carga__error-general {
-  margin: 0;
-  padding: 0.85rem 1rem;
-  border: 1px solid #fecaca;
-  border-radius: 0.5rem;
-  background: #fef2f2;
-  overflow-wrap: anywhere;
-}
-
-.carga__acciones {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.carga__acciones button {
-  min-height: 44px;
-  min-width: 140px;
-  padding: 0.65rem 1.3rem;
-  color: white;
-  background: #991b1b;
-  border: 0;
-  border-radius: 0.5rem;
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.carga__acciones button:disabled {
-  background: #6b7280;
-  cursor: not-allowed;
-}
-
-@media (max-width: 640px) {
-  .carga {
-    margin: 1.25rem auto;
-  }
-
-  .carga__archivos {
-    grid-template-columns: 1fr;
-  }
-
-  .carga__acciones button {
-    width: 100%;
-  }
-}
+:host { display:block; min-width:0; }
+.carga__formulario { display:grid; gap:24px; margin-top:28px; }
+.carga__campo { min-width:0; }
+.carga__drop { padding:20px; display:grid; gap:8px; border:1px dashed var(--color-border-control); border-radius:12px; background:var(--color-surface-muted); }
+.carga__drop--locked { border-style:solid; }
+.carga__drop-titulo { font-weight:600; margin:0; }
+.carga__drop label { font-size:14px; font-weight:600; }
+.carga__drop input { width:100%; min-width:0; min-height:44px; color:var(--color-text); }
+.carga__drop input::file-selector-button { min-height:44px; font:inherit; font-weight:600; padding:8px 12px; margin-right:8px; color:var(--color-text); background:var(--color-surface); border:1px solid var(--color-border-control); border-radius:8px; cursor:pointer; }
+.carga__drop input:disabled::file-selector-button { background:var(--color-surface-muted); color:var(--color-text-secondary); cursor:not-allowed; }
+.carga__ayuda { color:var(--color-text-secondary); font-size:13px; margin:0; }
+.carga__seleccion { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:16px; overflow-wrap:anywhere; }
+.carga__seleccion p { margin:4px 0 0; font-size:13px; }
+.carga__admitido { margin:12px 0 0; color:var(--color-coincidente-text); font-size:14px; }
+.carga__error-campo { color:var(--color-invalido-text); overflow-wrap:anywhere; margin:8px 0 0; }
+.carga__error-campo:empty { display:none; }
+.carga__control { display:grid; gap:12px; }
+.carga__estado { font-weight:600; margin:0; }
+.carga__error-general { background:var(--color-invalido-bg); color:var(--color-invalido-text); padding:12px; border-radius:8px; overflow-wrap:anywhere; margin:0; }
+.carga__recuperacion { overflow-wrap:anywhere; margin:0; }
+.carga__requisitos code { overflow-wrap:anywhere; }
+.carga__requisitos summary { min-height:44px; padding-block:10px; cursor:pointer; font-weight:600; }
+.carga__requisitos li { margin-bottom:8px; }
+.carga__requisitos a { display:inline-flex; align-items:center; min-height:44px; }
+@media (max-width:767px) { .carga__drop { padding:12px; } .carga__seleccion { align-items:stretch; flex-direction:column; } }

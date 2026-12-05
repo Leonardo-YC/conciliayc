@@ -1,0 +1,8 @@
+.context-grid { margin-top: 32px; }
+.architecture { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 24px; list-style: none; padding: 0; margin: 20px 0 0; }
+.architecture li { position: relative; background: var(--color-primary-soft); border: 1px solid var(--color-border); border-radius: 12px; padding: 20px; min-width: 0; }
+.architecture li p { color: var(--color-text-secondary); font-size: 14px; margin: 0; }
+.architecture li:not(:last-child)::after { content: '→'; position: absolute; right: -22px; top: 50%; transform: translateY(-50%); color: var(--color-primary); font-weight: 700; }
+.endpoint-list { margin: 12px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+.endpoint-list li + li { margin-top: 6px; }
+@media (max-width: 850px) { .architecture { grid-template-columns: 1fr; } .architecture li:not(:last-child)::after { content: '↓'; top: auto; bottom: -25px; left: 50%; right: auto; transform: translateX(-50%); } }

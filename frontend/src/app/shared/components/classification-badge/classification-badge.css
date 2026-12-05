@@ -1,0 +1,7 @@
+.classification { display: inline-flex; border-radius: 6px; padding: 3px 8px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--color-surface-muted); color: var(--color-text); }
+.classification[data-kind="COINCIDENTE"] { background: var(--color-coincidente-bg); color: var(--color-coincidente-text); }
+.classification[data-kind="DISCREPANTE"] { background: var(--color-discrepante-bg); color: var(--color-discrepante-text); }
+.classification[data-kind="SOLO_A"] { background: var(--color-solo-a-bg); color: var(--color-solo-a-text); }
+.classification[data-kind="SOLO_B"] { background: var(--color-solo-b-bg); color: var(--color-solo-b-text); }
+.classification[data-kind="AMBIGUA_A"], .classification[data-kind="AMBIGUA_B"] { background: var(--color-ambigua-bg); color: var(--color-ambigua-text); }
+.classification[data-kind="INVALIDO_A"], .classification[data-kind="INVALIDO_B"] { background: var(--color-invalido-bg); color: var(--color-invalido-text); }
