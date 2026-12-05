@@ -1,0 +1,728 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ConciliaYC — DEMO pública restringida (contrato documentado)",
+    "version": "C01-RN-1.0 / V1",
+    "description": "Especificación estática derivada del código y de las validaciones locales de integración y seguridad; no exportación efectiva de Spring ni URL pública acreditada. Solo mismo origen HTTPS, proxy confiable y esquema DEMO independiente."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Mismo origen HTTPS autorizado; sin dominio publicado"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Conciliaciones",
+      "description": "Conciliacion de reportes CSV de entregas operativas."
+    }
+  ],
+  "paths": {
+    "/api/v1/conciliaciones": {
+      "post": {
+        "tags": [
+          "Conciliaciones"
+        ],
+        "summary": "Crear una conciliacion",
+        "description": "Solo los dos CSV oficiales exactos en sus roles A/B. 1 KiB por archivo y 16 KiB por solicitud. Sesión, CSRF ligado a origen, UUID v4 por intención, cuotas y propiedad. Replay vigente devuelve el mismo ID; RN-14 permite nueva intención. No reenviar automáticamente ante incertidumbre.",
+        "operationId": "crearConciliacion",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "archivoA": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Archivo CSV A: reporte interno."
+                  },
+                  "archivoB": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Archivo CSV B: reporte del operador."
+                  }
+                },
+                "required": [
+                  "archivoA",
+                  "archivoB"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Creación o replay vigente; Location identifica el mismo recurso para la misma intención.",
+            "headers": {
+              "Location": {
+                "description": "Ruta del recurso creado.",
+                "style": "simple",
+                "schema": {
+                  "type": "string",
+                  "example": "/api/v1/conciliaciones/41"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrearConciliacionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Intención inválida (DEMO_INTENCION) o solicitud inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Rechazo de tamaño por capa de transporte/intermediario; cuerpo no garantizado."
+          },
+          "422": {
+            "description": "DEMO_ARCHIVOS: CSV oficiales/roles/partes/tamaños no conformes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEMO_NO_CONFIRMADA: persistencia no confirmada, no reenviar automáticamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno al procesar la solicitud.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DEMO_SESION o DEMO_CSRF.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "DEMO_EXPIRADA.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "DEMO_CUOTA o DEMO_OCUPADA.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "demoCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-C01-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Token de GET sesión",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "X-C01-Intencion",
+            "in": "header",
+            "required": true,
+            "description": "UUID v4 minúsculo por intención",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Origen HTTPS exacto configurado (navegador)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/conciliaciones/{id}": {
+      "get": {
+        "tags": [
+          "Conciliaciones"
+        ],
+        "summary": "Consultar detalle de una conciliacion",
+        "description": "Recupera los metadatos y el resumen persistido\nde una conciliacion mediante su identificador.\n\nIncluye nombres de archivos, hashes SHA-256,\nversion de reglas, fecha, filas y conteos.\n En público requiere sesión propietaria y vigencia de resultados.",
+        "operationId": "obtenerConciliacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador positivo de la conciliacion.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalle recuperado correctamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleConciliacionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Identificador invalido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ausente, ajeno, expirado o no autorizado: rechazo neutro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio de consulta temporalmente no disponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno de consulta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "demoCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/conciliaciones/{id}/resultados": {
+      "get": {
+        "tags": [
+          "Conciliaciones"
+        ],
+        "summary": "Consultar resultados de una conciliacion",
+        "description": "Devuelve resultados persistidos con filtro\nopcional por categoria y paginacion.\n\nEl estado se interpreta de forma estricta\ny distingue mayusculas de minusculas.\n\nLos valores predeterminados son:\npagina=0 y tamanio=20.\n\nEl tamanio maximo permitido es 100.\n En público requiere sesión propietaria y vigencia de resultados.",
+        "operationId": "consultarResultados",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador positivo de la conciliacion.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "Categoria opcional. Valores exactos y sensibles a mayusculas.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "COINCIDENTE",
+                "DISCREPANTE",
+                "SOLO_A",
+                "SOLO_B",
+                "AMBIGUA_A",
+                "AMBIGUA_B",
+                "INVALIDO_A",
+                "INVALIDO_B"
+              ]
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Indice de pagina desde cero. Solo digitos decimales. Rango 0..2147483647; fuera de rango de resultados devuelve página vacía.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "0",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "tamanio",
+            "in": "query",
+            "description": "Cantidad por pagina entre 1 y 100. Solo digitos decimales.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "20",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultados recuperados correctamente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaResultadosResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Identificador, filtro o paginacion invalidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ausente, ajeno, expirado o no autorizado: rechazo neutro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio de consulta temporalmente no disponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno de consulta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "demoCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/demo/session": {
+      "get": {
+        "operationId": "obtenerSesionDemo",
+        "summary": "Establecer o recuperar sesión anónima",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-C01-Session",
+            "in": "header",
+            "required": true,
+            "description": "Cabecera requerida",
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Token CSRF; Set-Cookie cuando se emite nueva sesión",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Cookie __Host-c01-demo; atributos Secure, HttpOnly, SameSite=Strict, Path=/; no registrar valor."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "csrf": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "csrf"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Solicitud no admitida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEMO_NO_CONFIRMADA; sesión no disponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demo/intenciones/{clave}": {
+      "get": {
+        "operationId": "recuperarIntencionDemo",
+        "summary": "Recuperar ID decimal de intención vigente propia",
+        "security": [
+          {
+            "demoCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "clave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ID exacto como cadena decimal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,18}$"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "DEMO_INTENCION.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin referencia recuperable; no confirma ausencia de escritura.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEMO_NO_CONFIRMADA.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CrearConciliacionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "versionReglas": {
+            "type": "string"
+          },
+          "filasA": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "filasB": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalResultados": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "conteos": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "ErrorHttpResponse": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "mensaje": {
+            "type": "string"
+          },
+          "fecha": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "detalles": {
+            "type": "array",
+            "items": {}
+          }
+        }
+      },
+      "DetalleConciliacionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "creadaEn": {
+            "type": "string"
+          },
+          "nombreA": {
+            "type": "string"
+          },
+          "nombreB": {
+            "type": "string"
+          },
+          "hashA": {
+            "type": "string"
+          },
+          "hashB": {
+            "type": "string"
+          },
+          "versionReglas": {
+            "type": "string"
+          },
+          "filasA": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "filasB": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalResultados": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "conteos": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "PaginaResultadosResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultadoConciliacionResponse"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tamanio": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElementos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPaginas": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RegistroResponse": {
+        "type": "object",
+        "properties": {
+          "numeroLinea": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fechaRegistro": {
+            "type": "string"
+          },
+          "unidades": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "codigoError": {
+            "type": "string"
+          },
+          "textoOriginal": {
+            "type": "string"
+          }
+        }
+      },
+      "ResultadoConciliacionResponse": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string"
+          },
+          "referenciaEnvio": {
+            "type": "string"
+          },
+          "filaA": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "filaB": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "camposDiferentes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "a": {
+            "$ref": "#/components/schemas/RegistroResponse"
+          },
+          "b": {
+            "$ref": "#/components/schemas/RegistroResponse"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "demoCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-c01-demo",
+        "description": "Cookie de sesión anónima firmada, 48 h, Secure, HttpOnly, SameSite=Strict, Path=/."
+      }
+    }
+  }
+}
