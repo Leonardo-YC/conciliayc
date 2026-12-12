@@ -41,7 +41,9 @@ public class DemoController {
     }
     @ExceptionHandler(DemoRechazo.class)
     public ResponseEntity<Map<String,Object>> rechazo(DemoRechazo e) {
-        return ResponseEntity.status(e.estado()).contentType(MediaType.APPLICATION_JSON).body(e.cuerpo());
+        var respuesta = ResponseEntity.status(e.estado()).contentType(MediaType.APPLICATION_JSON);
+        if (e.estado() == 429) respuesta.header(HttpHeaders.RETRY_AFTER, "60");
+        return respuesta.body(e.cuerpo());
     }
     @ExceptionHandler({org.springframework.web.multipart.MultipartException.class, org.springframework.web.multipart.support.MissingServletRequestPartException.class})
     public ResponseEntity<Map<String,Object>> multipart(Exception e) {
