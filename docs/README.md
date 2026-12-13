@@ -18,7 +18,9 @@ English and Spanish describe the same V1 product, C01-RN-1.0. Installation, API 
 
 - [OpenAPI local](openapi/local.json): effective export of the local API / exportación efectiva de la API local (3.1.0).
 - [OpenAPI public-demo](openapi/public-demo.json): source-derived specification, not an observed export / especificación derivada de fuentes, no exportación observada.
-- [Evidence / Evidencias](evidence/README.md): actual screenshots and provenance pending / capturas reales y procedencia pendientes.
+- [Evidence / Evidencias](evidence/README.md): actual historical screenshots and provenance / capturas históricas reales y procedencia.
 - [License / Licencia](../LICENSE) · [Lucide notices / Avisos Lucide](../frontend/public/licencias/lucide.txt).
 
 The versioned docs are the single public documentation system; no separate Wiki. / No se mantiene Wiki paralela. Private technical records are not published. / No se publican expedientes privados.
+
+[Public site / Sitio público](https://conciliayc.duckdns.org/) · [Deployment and build provenance / Despliegue y procedencia](deployment-build.md).

@@ -3,12 +3,12 @@
   "info": {
     "title": "ConciliaYC — DEMO pública restringida (contrato documentado)",
     "version": "C01-RN-1.0 / V1",
-    "description": "Especificación estática derivada del código y de las validaciones locales de integración y seguridad; no exportación efectiva de Spring ni URL pública acreditada. Solo mismo origen HTTPS, proxy confiable y esquema DEMO independiente."
+    "description": "Especificación estática derivada del código y validaciones; no exportación efectiva de Spring. Publicación aceptada el 12/12/2026 en https://conciliayc.duckdns.org/. Solo mismo origen HTTPS, proxy confiable y esquema DEMO independiente."
   },
   "servers": [
     {
       "url": "/",
-      "description": "Mismo origen HTTPS autorizado; sin dominio publicado"
+      "description": "Mismo origen HTTPS autorizado"
     }
   ],
   "tags": [
@@ -143,6 +143,15 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorHttpResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos indicados por el controlador para rechazo DEMO 429. No implica reintento automático.",
+                "schema": {
+                  "type": "integer",
+                  "const": 60
                 }
               }
             }

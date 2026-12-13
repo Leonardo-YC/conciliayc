@@ -4,7 +4,7 @@
 
 ## Layers and responsibilities
 
-| Layer | Locally validated technology | Responsibility |
+| Layer | Historical locally validated technology | Responsibility |
 |---|---|---|
 | Frontend | Angular 21.2.26; CLI/Build 21.2.30; TypeScript 5.9.3; native CSS | Five routes, preview, forms, states and results; no parallel engine |
 | Backend | Java 21.0.13; Spring Boot 4.1.2; Maven 3.9.16; Hibernate 7.4.13.Final | REST API, validators, deterministic engine, services and transactions |
@@ -43,6 +43,10 @@ Enterprise Data Workspace identity, sticky navbar, global author/LinkedIn footer
 | Local | `http://127.0.0.1:8080/api/v1` | Dedicated local schema, custom synthetic CSVs |
 | Restricted public | `/api/v1`, same-origin HTTPS, no localhost fallback | Independent Oracle DEMO, official CSV pair only |
 
-Default production build is public; local production build is explicit. In public mode a proxy serves Angular files and routes the API to the loopback backend; Oracle remains private. JPA and JDBC share a transaction; an Oracle gate serializes admission, engine and ledger decisions. Final deployment must be independent of APP/TEST. Validated local HTTPS does not establish an external provider or domain.
+Default production build is public; local production build is explicit. In public mode a proxy serves Angular files and routes the API to the loopback backend; Oracle is not directly accessible to visitors. JPA and JDBC share a transaction; an Oracle gate serializes admission, engine and ledger decisions. Final deployment must be independent of APP/TEST. Validated local HTTPS does not establish an external provider or domain.
 
 See [installation](installation.md), [database](database.md), [API](api.md), [rules](business-rules.md) and [security](security.md).
+
+## Deployed architecture (12 December 2026)
+
+The [public site](https://conciliayc.duckdns.org/) uses Caddy, static Angular, Spring Boot 4.1.3 with Tomcat 11.0.30 and Hibernate 7.4.18.Final, and Oracle Autonomous 26ai via TCPS/mTLS with a server-restricted ACL. Oracle Free and the preceding table describe historical local validation, not deployed versions. Backend remains loopback-only. See [build provenance](../deployment-build.md).

@@ -43,6 +43,10 @@ Identidad Enterprise Data Workspace, navbar sticky, footer global con autor y Li
 | Local | `http://127.0.0.1:8080/api/v1` | Esquema local propio, CSV sintéticos propios |
 | Pública restringida | `/api/v1`, mismo origen HTTPS, sin fallback a localhost | Oracle DEMO independiente, exclusivamente dos CSV oficiales |
 
-Build de producción predeterminado público; build local explícito. En público, el proxy sirve los archivos Angular y dirige API al backend loopback; Oracle permanece privado. JPA y JDBC comparten transacción; una puerta Oracle serializa las decisiones de admisión, motor y ledger. El entorno final de publicación debe ser independiente de APP/TEST. El HTTPS local acreditado no acredita un proveedor ni dominio externo.
+Build de producción predeterminado público; build local explícito. En público, el proxy sirve los archivos Angular y dirige API al backend loopback; Oracle no es accesible directamente por visitantes. JPA y JDBC comparten transacción; una puerta Oracle serializa las decisiones de admisión, motor y ledger. El entorno final de publicación debe ser independiente de APP/TEST. El HTTPS local acreditado no acredita un proveedor ni dominio externo.
 
 Ver [instalación](instalacion.md), [modelo de datos](base-de-datos.md), [API](api.md), [reglas](reglas-de-negocio.md) y [seguridad](seguridad.md).
+
+## Arquitectura desplegada (12/12/2026)
+
+El sitio [público](https://conciliayc.duckdns.org/) utiliza Caddy, Angular estático, Spring Boot 4.1.3 con Tomcat 11.0.30 y Hibernate 7.4.18.Final, y Oracle Autonomous 26ai mediante TCPS/mTLS con ACL del servidor. Oracle Free y la tabla anterior describen la validación histórica local, no las versiones desplegadas. El backend permanece en loopback. Consultar [procedencia de build](../deployment-build.md).

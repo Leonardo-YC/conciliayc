@@ -24,13 +24,12 @@ Follow [database](database.md) to prepare a new schema, check identity and apply
 
 ## 3. Dependencies and builds
 
-In a new checkout install frontend dependencies from the lockfile when network access is permitted. In an existing installation reuse compatible dependencies and offline Maven when possible.
+For local execution, install frontend dependencies from the lockfile in a new checkout when network access is permitted, with lifecycle scripts disabled. In an existing installation reuse compatible dependencies and offline Maven when possible. The local build below is not the historical public build.
 
 ```powershell
 Set-Location frontend
-npm ci                 # New environment; use the lockfile
+npm ci --ignore-scripts # New local environment; use the lockfile
 npm run build -- --configuration production,local
-npm run build -- --configuration production
 Set-Location ../backend
 mvn -DskipTests package
 ```
@@ -55,7 +54,7 @@ Do not combine `public-demo` with other profiles. Confirm local listener and eff
 
 ## 5. Public mode (deployment prerequisites)
 
-The root [environment template](../../.env.example) lists variables; it does not load them. Use process environment or a deployment secret store, never Git. Exclusive profile `public-demo`; exact verified destination values for `DEMO_DB_URL`, `DEMO_DB_USER=CONCILIAYC_DEMO`, `DEMO_DB_PASSWORD`, `DEMO_DB_UNIQUE_NAME`, `DEMO_PDB`, `DEMO_SERVER_HOST`. `DEMO_ORIGIN` must be an HTTPS origin without path, trailing slash, credentials or query. `DEMO_SECRET_HEX` is 64 hex characters (32 random bytes); keep a stable secret outside Git. Rotation invalidates previous sessions. Do not print it. `DEMO_WRITES_ENABLED=false` by default disables creation and retention; leave disabled until the target environment meets the security and integration requirements. Writes were enabled only for controlled local validation.
+The root [environment template](../../.env.example) lists variables; it does not load them. Use process environment or a deployment secret store, never Git. Exclusive profile `public-demo`; exact verified destination values for `DEMO_DB_URL`, `DEMO_DB_USER=CONCILIAYC_DEMO`, `DEMO_DB_PASSWORD`, `DEMO_DB_UNIQUE_NAME`, `DEMO_PDB`, `DEMO_SERVER_HOST` in self-managed mode. For Autonomous select `DEMO_DB_MODE=autonomous`, leave `DEMO_SERVER_HOST` empty, and configure logical identity and JKS settings using `.env.example`. Never publish real values. `DEMO_ORIGIN` must be an HTTPS origin without path, trailing slash, credentials or query. `DEMO_SECRET_HEX` is 64 hex characters (32 random bytes); keep a stable secret outside Git. Rotation invalidates previous sessions. Do not print it. `DEMO_WRITES_ENABLED=false` by default disables creation and retention; leave disabled until the target environment meets the security and integration requirements. Public writes were subsequently accepted for the deployed official synthetic demo; never enable them merely by following this local guide.
 
 Example of generating the secret in memory, without saving or sharing output:
 
@@ -67,14 +66,24 @@ $env:DEMO_SECRET_HEX=[BitConverter]::ToString($bytes).Replace('-','').ToLowerInv
 [Array]::Clear($bytes,0,$bytes.Length)
 ```
 
-Set `SPRING_PROFILES_ACTIVE=public-demo` in the dedicated backend process. Provide DEMO password using `Read-Host -AsSecureString` and PSCredential as in local mode, assigning `DEMO_DB_PASSWORD` instead. Set destination variables and HTTPS origin from the verified environment, not from unverified examples. Use `mvn -o -DskipTests spring-boot:run` if the plugin/cache exists, or the built application with `java -jar` and the same verified environment. Startup must check exclusive profile, user/schema, PDB, DB unique name, host, absence of Oracle proxy, gate and absence of unowned reconciliations. Spring binds to 127.0.0.1, `server.forward-headers-strategy=none`, DDL none, SQL init never. Do not inherit datasource overrides. Protect external configuration; disable public API documentation and sensitive logging.
+Set `SPRING_PROFILES_ACTIVE=public-demo` in the dedicated backend process. Provide DEMO password using `Read-Host -AsSecureString` and PSCredential as in local mode, assigning `DEMO_DB_PASSWORD` instead. Set destination variables and HTTPS origin from the verified environment, not from unverified examples. Use `mvn -o -DskipTests spring-boot:run` if the plugin/cache exists, or the built application with `java -jar` and the same verified environment. Startup must check exclusive profile, user/schema, PDB, DB unique name, mode-specific host/service, absence of Oracle proxy, gate and absence of unowned reconciliations. Spring binds to 127.0.0.1, `server.forward-headers-strategy=none`, DDL none, SQL init never. Do not inherit datasource overrides. Protect external configuration; disable public API documentation and sensitive logging.
 
-Frontend: `npm run build -- --configuration production` (relative API). Serve `dist/conciliayc-frontend/browser` through a same-origin HTTPS proxy. Required: backend and Oracle inaccessible externally; overwrite (never trust client values) `X-C01-Proto: https` and `X-C01-Client-IP` with a trusted real IP; request size/time limits; no API caching; route `/api/v1` to backend without SPA fallback; remaining SPA routes to index.html, missing assets return 404. Preserve request Origin and cookies; do not log tokens, cookies, headers or payloads. Never route a public proxy to local profile. Verify origin/certificate and actual isolation before enabling writes.
+**Historical public build (separate from local mode).** Follow [deployment and build provenance](../deployment-build.md). From `frontend/`, in an isolated checkout using the previously verified npm cache, run the following sequence only when authorized:
 
-Do not install test certificates globally. Local HTTPS validation helpers, test certificates, browser profiles and private test evidence are not part of the distributed application. Final deployment requires checking free availability, Oracle compatibility, resources, HTTPS and provider limits; no hosting is contracted.
+```powershell
+npm ci --offline --ignore-scripts --include=dev --no-audit --no-fund
+npm run build -- --configuration production
+node scripts/prepare-public-csp.mjs
+```
+
+Stop if any command fails. The CSP postprocessing verifies all 19 historical build files; a different build requires review and its own manifest. A raw `production` build without a successful CSP contrast is not approved for automatic deployment. Serve only the accepted `dist/conciliayc-frontend/browser` (relative API) through a same-origin HTTPS proxy. Required: backend inaccessible directly from Internet and Oracle restricted by ACL/mTLS; overwrite (never trust client values) `X-C01-Proto: https` and `X-C01-Client-IP` with a trusted real IP; request size/time limits; no API caching; route `/api/v1` to backend without SPA fallback; remaining SPA routes to index.html, missing assets return 404. Preserve request Origin and cookies; do not log tokens, cookies, headers or payloads. Never route a public proxy to local profile. Verify origin/certificate and actual isolation before enabling writes.
+
+Do not install test certificates globally. Local HTTPS validation helpers, test certificates, browser profiles and private test evidence are not part of the distributed application. The OCI Always Free deployment was accepted on 12 December 2026; continue reviewing security, resources and costs.
 
 ## 6. Scenario and verification
 
 Official CSVs in `frontend/public/ejemplos/`; preserve UTF-8 without BOM, LF and final LF. See hashes in [API](api.md). In DEMO review preview/download before manual execution. POST returns 201 and Location; query results using the same session. Expected 11 rows, 9 results and eight categories. Do not resend if the result is uncertain. Never use real data.
 
 Stop only your own servers and clear sensitive process variables (or close the terminal). Do not stop global services or erase data. Do not reinstall existing schemas or create additional data merely to repeat this guide. Reproducibility from a clean public checkout remains to be verified.
+
+**Accepted build and deployment:** see [provenance](../deployment-build.md). Do not use the local guide to change the live server. CSP postprocessing is required to reproduce the historical public index; build commands do not establish binary equivalence.

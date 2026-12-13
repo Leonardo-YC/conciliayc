@@ -62,3 +62,7 @@ For local mode revoke the same privileges from the newly installed local owner. 
 The base tables have 27 columns (9/11/7), 47 constraints and eight indexes in the validated database catalog; no cascading deletes. `IDX_REG_CONC_FUENTE_REF` and `IDX_RES_CONC_TIPO_ID` support grouping/querying. Auxiliary IP/time and time indexes support quotas and retention. ALWAYS identity sequences can advance on rollback; never reset them. The JDBC ledger and JPA persistence share a transaction. Retention unlinks the ledger and deletes RESULTADO → REGISTRO → CONCILIACION, retaining the marker until 72 h after creation. See [security](security.md).
 
 Sources: [base DDL](../../database/001_create_conciliacion.sql), [records](../../database/002_create_registro.sql), [results](../../database/003_create_resultado.sql), [indexes](../../database/004_create_indices.sql), [DEMO protections](../../database/demo/001_protecciones_demo.sql).
+
+## Oracle Autonomous (accepted deployment)
+
+The preceding guide is for local Oracle Free. The hosted environment uses an independent DEMO schema on Autonomous 26ai, DATA/TEMP, 128 MiB quota, five tables, three IDENTITY columns, effective CREATE SESSION only and no roles. TCPS/mTLS through JKS, server ACL and logical identity guards. Do not execute Oracle Free SYSDBA/USERS instructions against Autonomous or alter APP/TEST. Private administrative procedures are not distributed.

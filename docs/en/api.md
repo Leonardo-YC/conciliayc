@@ -50,7 +50,7 @@ Server validates roles, sizes, SHA-256 and parts. Public multipart limit 1 KiB p
 | 410 | `DEMO_EXPIRADA` — expired intent with marker |
 | 413 / 415 | Local contract size and encoding/format; intermediary may reject transport |
 | 422 | Invalid local structure or `DEMO_ARCHIVOS` before public engine |
-| 429 | `DEMO_CUOTA`, `DEMO_OCUPADA` — no new creation; no automatic retry |
+| 429 | `DEMO_CUOTA`, `DEMO_OCUPADA` — no new creation; controller DEMO rejection includes `Retry-After: 60`; no automatic retry |
 | 500 / 503 / connection loss | Persistence uncertain after POST; `DEMO_NO_CONFIRMADA` in public mode; recover before new action |
 
 Controlled errors include `codigo`, `mensaje`, `fecha`, `traceId`, `detalles`. External intermediaries may not use that schema. Distinguish unambiguous public rejections by code and context, not status alone. Frontend blocks duplicate submissions and preserves uncertainty across navigation/reload in the same tab when sessionStorage is available. It does not replace Oracle idempotency or guarantee recovery when cookie/intent is lost.

@@ -67,3 +67,7 @@ Solo para DEMO, confirmar las tres tablas vacías y ejecutar `@database/demo/001
 Las tres tablas base tienen 27 columnas (9/11/7), 47 restricciones y ocho índices en el catálogo de base de datos validado; no hay borrado en cascada. Los índices `IDX_REG_CONC_FUENTE_REF` y `IDX_RES_CONC_TIPO_ID` apoyan agrupación/consulta. Los índices auxiliares por IP/fecha y fecha apoyan cuota y retención. Las IDENTITY son ALWAYS; el rollback puede consumir IDs, no reiniciar secuencias. El ledger JDBC y la persistencia JPA comparten transacción; la retención desvincula el ledger y borra RESULTADO → REGISTRO → CONCILIACION, conserva el marcador hasta 72 h desde creación. Ver [seguridad](seguridad.md).
 
 Fuentes: [DDL base](../../database/001_create_conciliacion.sql), [registros](../../database/002_create_registro.sql), [resultados](../../database/003_create_resultado.sql), [índices](../../database/004_create_indices.sql), [protecciones DEMO](../../database/demo/001_protecciones_demo.sql).
+
+## Oracle Autonomous (despliegue aceptado)
+
+La guía anterior corresponde a Oracle Free local. En el entorno público se instaló un esquema exclusivo DEMO en Autonomous 26ai, tablespace DATA, TEMP, cuota 128 MiB, cinco tablas, tres IDENTITY y privilegio efectivo CREATE SESSION sin roles. TCPS/mTLS mediante JKS, ACL del servidor y guardias de identidad lógica. No ejecutar instrucciones SYSDBA/USERS de Oracle Free contra Autonomous; no reutilizar ni alterar APP/TEST. Los procedimientos administrativos privados no se distribuyen.

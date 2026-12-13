@@ -20,10 +20,14 @@ Accumulated development results as of 04 December 2026 (Peru). Not one transvers
 | Final branding | 7/7 focused Angular tests; public build successful |
 | Professional evidence | Six real screenshots; persisted results from the original session |
 
-Recorded results are from the local validation environment. Detailed evidence, reports, certificates, validation scripts and private data are excluded from publication. No WCAG 2.2 AA certification, public availability, universal security or SLA is claimed. Clean-checkout reproducibility and final public HTTPS environment verification remain. The data balance is historical: runs are subject to retention; ID 1 is not kept indefinitely.
+Recorded results are from the local validation environment. Detailed evidence, reports, certificates, validation scripts and private data are excluded from publication. No WCAG 2.2 AA certification, universal security or SLA is claimed. The following section records later public acceptance. A fresh byte-identical clean-checkout rebuild remains unverified. The data balance is historical: runs are subject to retention; ID 1 is not kept indefinitely.
 
 ## Reproducing tests
 
 In a dedicated test checkout, run selected unit/MockMvc tests with `mvn -o -Dtest=DemoArchivosTest,DemoFiltroTest,DemoPersistenciaTest,DemoConexionTransaccionalTest test` from backend (required cache and non-operational test datasource for these tests). From frontend, `npm test -- --watch=false`. The temporary final JUnit campaign was removed; the command does not run it. Oracle tests require an appropriate isolated TEST schema and specific safeguards; never run Oracle integration profiles against occupied schemas, APP or DEMO. Run only in an appropriate isolated test environment.
 
 See [evidence](../evidence/README.md) and [security](security.md). Local API validation observed HTTP 201/422/413. Subsequent integration and security testing observed HTTP 201, rejection of nonofficial CSVs and row-level traceability. Missing screenshots are not reconstructed.
+
+## Later public acceptance
+
+P04-A: 117 Java and 110 Angular tests; P04-D: three synthetic reconciliations of 11 inputs/9 results, 32 prior API checks, session quota HTTP 429, corrected runtime concurrency 429 + Retry-After:60, automatic retention of one aged reconciliation. 61/61 HTTPS samples (1800 s), 60/61 internal (1770 s), no OOM/restarts in samples. Reservations in [security](security.md). Permanent activation 12 December 2026; eight final HTTP checks. Historical IDs may no longer exist.

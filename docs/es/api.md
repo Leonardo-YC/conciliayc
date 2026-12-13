@@ -51,7 +51,7 @@ Servidor valida roles, tamaños, SHA-256 y partes. Límite multipart público 1 
 | 410 | `DEMO_EXPIRADA` — intención expirada con marcador |
 | 413 / 415 | Límites y codificación/formato del contrato local; intermediario puede rechazar transporte |
 | 422 | Estructura local inválida o `DEMO_ARCHIVOS` antes del motor público |
-| 429 | `DEMO_CUOTA`, `DEMO_OCUPADA` — rechazo sin nueva creación; no reintento automático |
+| 429 | `DEMO_CUOTA`, `DEMO_OCUPADA` — rechazo sin nueva creación; rechazo del controlador incluye `Retry-After: 60`; no reintento automático |
 | 500 / 503 / pérdida de conexión | Incertidumbre de persistencia cuando ya se envió POST; `DEMO_NO_CONFIRMADA` en público; recuperar antes de nueva acción |
 
 Errores controlados contienen `codigo`, `mensaje`, `fecha`, `traceId`, `detalles`. No asumir que todo error de un intermediario externo utiliza ese esquema. En público los rechazos inequívocos se distinguen por código y contexto; no inferir ausencia de escritura solo del status. El frontend bloquea envíos duplicados y conserva incertidumbre a través de navegación/recarga de la misma pestaña cuando sessionStorage está disponible. No sustituye la idempotencia Oracle ni garantiza recuperación si se pierde cookie/intención.
